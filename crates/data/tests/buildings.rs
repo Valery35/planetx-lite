@@ -343,9 +343,20 @@ fn roof_area(key: (u32, u32, u32), data: &[u8]) -> (f64, f64, f64, usize) {
     let Some(fp) = footprint(key, data) else {
         return (0.0, 0.0, expected, 0);
     };
-    let areas = tri_area(&xy, &fp.roof);
+    let n = f64::from(1_u32 << key.0);
+    let extent = f64::from(extent);
+    let in_tile = |([lat, lon], _): (P, f64)| [
+        ((lon + 180.0) / 360.0 * n - f64::from(key.1)) * extent,
+        ((1.0 - lat.to_radians().tan().asinh() / std::f64::consts::PI) * 0.5 * n
+            - f64::from(key.2)) * extent,
+    ];
+    let mut areas = tri_area(&xy, &fp.roof);
+    for (_, triangle) in &fp.shaped {
+        let [a, b, c] = triangle.map(in_tile);
+        areas.push(bd::orient(a, b, c) * 0.5);
+    }
     let least = areas.iter().fold(f64::INFINITY, |a, v| a.min(*v));
-    (areas.iter().sum(), least, expected, fp.roof.len())
+    (areas.iter().sum(), least, expected, fp.roof.len() + 3 * fp.shaped.len())
 }
 
 #[test]
@@ -397,19 +408,22 @@ fn precision() {
     let Some(fp) = perm_footprint() else { return };
     let slope = |lats: &[f64], _lons: &[f64]| -> Vec<f64> { lats.iter().map(|la| 100.0 + (la - 58.0) * 5000.0).collect() };
     let m = bd::mesh(&fp, Some(&slope));
-    let top = m.vertices.len() - fp.latlon.len();
+    let top = 4 * fp.wall.iter().filter(|&&on| on).count();
     let lats: Vec<f64> = fp.latlon.iter().map(|p| p[0]).collect();
     let ground = slope(&lats, &[]);
-    let mut low = vec![f64::INFINITY; fp.height.len()];
+    let mut high = vec![f64::NEG_INFINITY; fp.height.len()];
     for (k, o) in fp.owner.iter().enumerate() {
-        low[*o] = low[*o].min(ground[k]);
+        high[*o] = high[*o].max(ground[k]);
+    }
+    for (o, [lat, lon]) in &fp.interior {
+        high[*o] = high[*o].max(slope(&[*lat], &[*lon])[0]);
     }
     let mut worst: f64 = 0.0;
-    for (k, v) in m.vertices[top..].iter().enumerate() {
+    for (k, v) in m.vertices[top..top + fp.latlon.len()].iter().enumerate() {
         let p = [0, 1, 2].map(|a| m.center[a] + f64::from(v.position[a]));
         let h = ecef_to_geodetic(p)[2];
         let o = fp.owner[k];
-        worst = worst.max((h - (low[o] + fp.height[o])).abs());
+        worst = worst.max((h - (high[o] + fp.height[o] - fp.roof_height[o])).abs());
     }
     assert!(worst < 0.01, "{worst}");
 }

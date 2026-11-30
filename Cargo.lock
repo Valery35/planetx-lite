@@ -577,6 +577,7 @@ name = "data"
 version = "0.30.0"
 dependencies = [
  "flate2",
+ "geo-straight-skeleton",
  "jpeg-encoder 0.7.1",
  "laz",
  "netcdf-reader",
@@ -1141,6 +1142,12 @@ dependencies = [
  "sif-itree",
  "spade",
 ]
+
+[[package]]
+name = "geo-straight-skeleton"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fa81297af607f4dfc27767c772b82022282574b739bcf126751a568ff50db56"
 
 [[package]]
 name = "geo-traits"

@@ -39,6 +39,7 @@ netcdf-reader = { version = "=0.10.1", default-features = false, features = ["ne
 # Разжатие LAZ и COPC облаков точек (src/cloud.rs), Apache 2.0. Та же
 # версия уже собирается как зависимость terrio.
 laz = "0.13"
+geo-straight-skeleton = "0.1.1"
 
 [dev-dependencies]
 # Сверка своих разборов с terrio.

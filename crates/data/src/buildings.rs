@@ -33,6 +33,10 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::mvt::{self, DecodeError, Geometry, Value};
+#[path = "building_roofs.rs"]
+mod building_roofs;
+pub use building_roofs::{Roof, Triangle as RoofTriangle};
+
 pub use crate::subsurface::Vertex;
 use crate::subsurface::{A, ecef_to_geodetic, geodetic_to_ecef, surface_normal};
 
@@ -61,7 +65,21 @@ pub const FLOOR: f64 = 3.66;
 pub const DEFAULT_HEIGHT: f64 = 5.0;
 
 /// Атрибуты слоя, которые нужны зданиям: схемы OpenMapTiles и Overture.
-const WANTED: [&str; 10] = ["render_height", "render_min_height", "hide_3d", "colour", "is_underground", "facade_color", "height", "min_height", "num_floors", "min_floor"];
+const WANTED: [&str; 13] = [
+    "render_height",
+    "render_min_height",
+    "hide_3d",
+    "colour",
+    "is_underground",
+    "facade_color",
+    "height",
+    "min_height",
+    "num_floors",
+    "min_floor",
+    "roof_shape",
+    "roof_direction",
+    "roof_height",
+];
 /// Наибольшая широта сетки Web Mercator, градусы.
 const MAX_LAT: f64 = 85.051_128_779_806_59;
 /// Наибольшее количество тайлов-кандидатов у [`near_tiles`].
@@ -84,6 +102,7 @@ pub struct Building {
     pub height: f64,
     pub base: f64,
     pub color: Option<[u8; 3]>,
+    pub roof: Roof,
 }
 
 /// Здания тайла без высот рельефа.
@@ -103,6 +122,10 @@ pub struct Footprint {
     pub base: Vec<f64>,
     pub color: Vec<[u8; 3]>,
     pub roof: Vec<u32>,
+    /// Подъём крыши по зданиям и треугольники (широта, долгота, подъём).
+    pub roof_height: Vec<f64>,
+    pub shaped: Vec<(usize, RoofTriangle)>,
+    pub interior: Vec<(usize, P)>,
 }
 
 /// Сетка зданий тайла: центр в ECEF, вершины смещениями от него,
@@ -161,8 +184,12 @@ pub fn heights(attrs: &HashMap<String, Value>) -> (f64, f64) {
     if attrs.contains_key("render_height") {
         return (number(given("render_height")), number(given("render_min_height")));
     }
-    let height = given("height").map(|v| number(Some(v))).or_else(|| given("num_floors").map(|v| number(Some(v)) * FLOOR));
-    let base = given("min_height").map(|v| number(Some(v))).or_else(|| given("min_floor").map(|v| number(Some(v)) * FLOOR));
+    let height = given("height")
+        .map(|v| number(Some(v)))
+        .or_else(|| given("num_floors").map(|v| number(Some(v)) * FLOOR));
+    let base = given("min_height")
+        .map(|v| number(Some(v)))
+        .or_else(|| given("min_floor").map(|v| number(Some(v)) * FLOOR));
     (height.unwrap_or(DEFAULT_HEIGHT), base.unwrap_or(0.0))
 }
 
@@ -215,12 +242,23 @@ pub fn decode(data: &[u8]) -> Result<(Vec<Building>, u32), DecodeError> {
         if !(height.is_finite() && base.is_finite()) || height <= base {
             continue;
         }
-        let color = attrs.get("colour").filter(|v| truthy(v)).or_else(|| attrs.get("facade_color")).and_then(Value::as_str).and_then(parse_color);
+        let color = attrs
+            .get("colour")
+            .filter(|v| truthy(v))
+            .or_else(|| attrs.get("facade_color"))
+            .and_then(Value::as_str)
+            .and_then(parse_color);
         let mut rings: Vec<Vec<P>> = Vec::new();
         for (ring, s) in feature.parts.iter().filter_map(|p| ring_of(p)) {
             if s > 0.0 {
                 if !rings.is_empty() {
-                    out.push(Building { rings: std::mem::take(&mut rings), height, base, color });
+                    out.push(Building {
+                        rings: std::mem::take(&mut rings),
+                        height,
+                        base,
+                        color,
+                        roof: Roof::from_attrs(attrs),
+                    });
                 }
                 rings = vec![ring];
             } else if s < 0.0 && !rings.is_empty() {
@@ -228,7 +266,13 @@ pub fn decode(data: &[u8]) -> Result<(Vec<Building>, u32), DecodeError> {
             }
         }
         if !rings.is_empty() {
-            out.push(Building { rings, height, base, color });
+            out.push(Building {
+                rings,
+                height,
+                base,
+                color,
+                roof: Roof::from_attrs(attrs),
+            });
         }
     }
     Ok((out, layer.extent))
@@ -236,7 +280,10 @@ pub fn decode(data: &[u8]) -> Result<(Vec<Building>, u32), DecodeError> {
 
 /// Отсечение кольца полуплоскостью, алгоритм Сазерленда-Ходжмана.
 fn clip_side(points: Vec<P>, axis: usize, limit: f64, below: bool) -> Vec<P> {
-    let inside: Vec<bool> = points.iter().map(|p| if below { p[axis] <= limit } else { p[axis] >= limit }).collect();
+    let inside: Vec<bool> = points
+        .iter()
+        .map(|p| if below { p[axis] <= limit } else { p[axis] >= limit })
+        .collect();
     if inside.iter().all(|v| *v) {
         return points;
     }
@@ -276,7 +323,10 @@ pub fn clip(ring: &[P], extent: f64) -> Option<Vec<P>> {
     }
     // Точки на углу тайла могут повториться подряд.
     let n = points.len();
-    let keep: Vec<P> = (0..n).filter(|&i| points[i] != points[(i + n - 1) % n]).map(|i| points[i]).collect();
+    let keep: Vec<P> = (0..n)
+        .filter(|&i| points[i] != points[(i + n - 1) % n])
+        .map(|i| points[i])
+        .collect();
     if keep.len() < 3 || area(&keep) == 0.0 {
         return None;
     }
@@ -577,19 +627,74 @@ pub fn footprints(key: TileKey, data: &[u8]) -> Result<Option<Footprint>, Decode
         first_ring.push(ring);
         ring += count;
     }
-    let fan: Vec<bool> = (0..kept.len()).map(|b| ring_count[b] == 1 && !concave[first_ring[b]]).collect();
-    let mut triangles: Vec<u32> = Vec::new();
-    for b in (0..kept.len()).filter(|b| fan[*b]) {
-        let (start, size) = (starts[first_ring[b]], sizes[first_ring[b]]);
-        for k in 0..size.saturating_sub(2) {
-            triangles.extend([start, start + k + 1, start + k + 2].map(|i| i as u32));
+    let latitude = tile_latlon(key, extent, &[[0.0, extent * 0.5]])[0][0];
+    let scale = std::f64::consts::TAU * A * latitude.to_radians().cos() / (2_f64.powi(key.0 as i32) * extent);
+    let mut interior = Vec::new();
+    for (owner, rings) in parts.iter().enumerate() {
+        let ring = &rings[0];
+        let mut mean = [0.0; 2];
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        for p in ring {
+            for i in 0..2 {
+                mean[i] += p[i] / ring.len() as f64;
+                lo[i] = lo[i].min(p[i]);
+                hi[i] = hi[i].max(p[i]);
+            }
+        }
+        let span = [hi[0] - lo[0], hi[1] - lo[1]];
+        let mut candidates = vec![mean];
+        if span[0].max(span[1]) * scale > 30.0 {
+            candidates.extend([[0.25, 0.25], [0.25, 0.75], [0.75, 0.25], [0.75, 0.75]].map(|t| [0, 1].map(|i| lo[i] + t[i] * span[i])));
+        }
+        candidates.retain(|p| {
+            rings
+                .iter()
+                .filter(|r| {
+                    r.iter()
+                        .zip(r.iter().cycle().skip(1))
+                        .filter(|(a, b)| (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]))
+                        .count()
+                        % 2
+                        != 0
+                })
+                .count()
+                % 2
+                != 0
+        });
+        interior.extend(tile_latlon(key, extent, &candidates).into_iter().map(|p| (owner, p)));
+    }
+    let mut roof_height = vec![0.0; kept.len()];
+    let mut shaped = Vec::new();
+    for (b, building) in kept.iter().enumerate() {
+        if parts[b].len() != 1 || building.rings.len() != 1 {
+            continue;
+        }
+        let ring = &parts[b][0];
+        if let Some((rise, triangles)) = building.roof.surface(ring, scale, building.height - building.base) {
+            if shaped.len() + triangles.len() > MAX_VERTICES / 3 {
+                continue;
+            }
+            roof_height[b] = rise;
+            for triangle in triangles {
+                let latlon = tile_latlon(key, extent, &triangle.map(|(p, _)| p));
+                shaped.push((b, [0, 1, 2].map(|i| (latlon[i], triangle[i].1))));
+            }
         }
     }
-    for b in (0..kept.len()).filter(|b| !fan[*b]) {
+    let mut triangles = Vec::new();
+    for b in (0..kept.len()).filter(|&b| roof_height[b] == 0.0) {
         let first = first_ring[b];
-        let rings: Vec<Vec<usize>> =
-            (first..first + ring_count[b]).map(|r| (starts[r]..starts[r] + sizes[r]).collect()).collect();
-        triangles.extend(roof(&xy, &rings));
+        if ring_count[b] == 1 && !concave[first] {
+            let (start, size) = (starts[first], sizes[first]);
+            for k in 0..size.saturating_sub(2) {
+                triangles.extend([start, start + k + 1, start + k + 2].map(|i| i as u32));
+            }
+        } else {
+            let rings = (first..first + ring_count[b])
+                .map(|r| (starts[r]..starts[r] + sizes[r]).collect()).collect::<Vec<_>>();
+            triangles.extend(roof(&xy, &rings));
+        }
     }
     Ok(Some(Footprint {
         key,
@@ -601,6 +706,9 @@ pub fn footprints(key: TileKey, data: &[u8]) -> Result<Option<Footprint>, Decode
         base: kept.iter().map(|b| b.base).collect(),
         color: kept.iter().map(|b| b.color.unwrap_or(DEFAULT_COLOR)).collect(),
         roof: triangles,
+        roof_height,
+        shaped,
+        interior,
     }))
 }
 
@@ -628,6 +736,9 @@ fn consistent(fp: &Footprint) -> bool {
         && fp.owner.len() == n
         && fp.base.len() == b
         && fp.color.len() == b
+        && (fp.roof_height.is_empty() || fp.roof_height.len() == b)
+        && fp.interior.iter().all(|(owner, _)| *owner < b)
+        && fp.shaped.iter().all(|(owner, _)| *owner < b)
         && fp.next.iter().all(|j| *j < n)
         && fp.owner.iter().all(|o| *o < b)
 }
@@ -647,12 +758,16 @@ pub type HeightsAt<'a> = &'a dyn Fn(&[f64], &[f64]) -> Vec<f64>;
 /// Сетка зданий по высотам рельефа.
 ///
 /// heights_at - высоты точек по широтам и долготам, None - земля
-/// на эллипсоиде. Низ здания - наименьшая высота под его точками.
+/// на эллипсоиде. Верх здания отсчитывается от наивысшей пробы рельефа,
+/// низ стен - от наименьшей высоты на границе контура.
 /// Недостающая высота - NaN, такую сетку отвергнет [`mesh_ok`]. Запись
 /// с несогласованными длинами или номерами даёт пустую сетку.
 pub fn mesh(fp: &Footprint, heights_at: Option<HeightsAt<'_>>) -> Mesh {
     if !consistent(fp) {
-        return Mesh { key: fp.key, ..Mesh::default() };
+        return Mesh {
+            key: fp.key,
+            ..Mesh::default()
+        };
     }
     let lat: Vec<f64> = fp.latlon.iter().map(|p| p[0]).collect();
     let lon: Vec<f64> = fp.latlon.iter().map(|p| p[1]).collect();
@@ -664,12 +779,32 @@ pub fn mesh(fp: &Footprint, heights_at: Option<HeightsAt<'_>>) -> Mesh {
         }
     };
     let mut low = vec![f64::INFINITY; fp.height.len()];
+    let mut high = vec![f64::NEG_INFINITY; fp.height.len()];
     for (o, g) in fp.owner.iter().zip(&ground) {
         low[*o] = nan_min(low[*o], *g);
+        high[*o] = nan_max(high[*o], *g);
     }
-    let point = |k: usize, rise: f64| geodetic_to_ecef(lat[k], lon[k], low[fp.owner[k]] + rise);
-    let top: Vec<V3> = (0..lat.len()).map(|k| point(k, fp.height[fp.owner[k]])).collect();
-    let bottom: Vec<V3> = (0..lat.len()).map(|k| point(k, fp.base[fp.owner[k]])).collect();
+    if let Some(sample) = heights_at.filter(|_| !fp.interior.is_empty()) {
+        let ilat: Vec<_> = fp.interior.iter().map(|(_, p)| p[0]).collect();
+        let ilon: Vec<_> = fp.interior.iter().map(|(_, p)| p[1]).collect();
+        // Отсутствующая внутренняя проба не закрывает здание до загрузки DEM.
+        for ((owner, _), h) in fp.interior.iter().zip(sample(&ilat, &ilon)) {
+            if h.is_finite() {
+                high[*owner] = nan_max(high[*owner], h);
+            }
+        }
+    }
+    let eave = |b| high[b] + fp.height[b] - fp.roof_height.get(b).copied().unwrap_or(0.0);
+    let top: Vec<V3> = (0..lat.len())
+        .map(|k| geodetic_to_ecef(lat[k], lon[k], eave(fp.owner[k])))
+        .collect();
+    let bottom: Vec<V3> = (0..lat.len())
+        .map(|k| {
+            let b = fp.owner[k];
+            let base = low[b] + fp.base[b];
+            geodetic_to_ecef(lat[k], lon[k], base)
+        })
+        .collect();
     let up: Vec<V3> = (0..lat.len()).map(|k| surface_normal(lat[k], lon[k])).collect();
     let walls: Vec<usize> = (0..lat.len()).filter(|k| fp.wall[*k]).collect();
     // Кольцо контура идёт против часовой стрелки в координатах тайла, это
@@ -678,7 +813,11 @@ pub fn mesh(fp: &Footprint, heights_at: Option<HeightsAt<'_>>) -> Mesh {
         .iter()
         .map(|&i| {
             let (u, j) = (up[i], fp.next[i]);
-            let e = [bottom[j][0] - bottom[i][0], bottom[j][1] - bottom[i][1], bottom[j][2] - bottom[i][2]];
+            let e = [
+                bottom[j][0] - bottom[i][0],
+                bottom[j][1] - bottom[i][1],
+                bottom[j][2] - bottom[i][2],
+            ];
             [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]]
         })
         .collect();
@@ -688,6 +827,33 @@ pub fn mesh(fp: &Footprint, heights_at: Option<HeightsAt<'_>>) -> Mesh {
         positions.extend([bottom[i], bottom[j], top[j], top[i]]);
     }
     positions.extend_from_slice(&top);
+    let shaped_start = positions.len();
+    let mut faces = Vec::with_capacity(fp.shaped.len());
+    for &(owner, triangle) in &fp.shaped {
+        let points = triangle.map(|([lat, lon], h)| geodetic_to_ecef(lat, lon, eave(owner) + h));
+        let [a, b, c] = points;
+        let ab = [0, 1, 2].map(|i| b[i] - a[i]);
+        let ac = [0, 1, 2].map(|i| c[i] - a[i]);
+        let mut n = [
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        ];
+        let ([lat, lon], _) = triangle[0];
+        let up = surface_normal(lat, lon);
+        let vertical: f64 = (0..3).map(|i| n[i] * up[i]).sum();
+        let length = n[0].hypot(n[1]).hypot(n[2]);
+        if vertical < -1e-9 * length {
+            n = n.map(|x| -x);
+        }
+        let color = if vertical.abs() > 0.25 * length {
+            [185, 169, 154]
+        } else {
+            fp.color[owner]
+        };
+        faces.push((n, color));
+        positions.extend(points);
+    }
     // Центр - середина рамки, смещения в f32.
     let mut center = [0.0; 3];
     for (a, c) in center.iter_mut().enumerate() {
@@ -717,20 +883,41 @@ pub fn mesh(fp: &Footprint, heights_at: Option<HeightsAt<'_>>) -> Mesh {
             color: [r, g, b, 255],
         });
     }
+    let face_normals = normals(&faces.iter().map(|(n, _)| *n).collect::<Vec<_>>());
+    for (triangle, ((_, [r, g, b]), normal)) in positions[shaped_start..]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(faces.into_iter().zip(face_normals))
+    {
+        for p in triangle {
+            vertices.push(Vertex {
+                position: [0, 1, 2].map(|a| (p[a] - center[a]) as f32),
+                normal,
+                color: [r, g, b, 255],
+            });
+        }
+    }
     let count = u32::try_from(walls.len()).unwrap_or(u32::MAX);
     let roof_start = count.saturating_mul(4);
-    let mut indices = Vec::with_capacity(6 * walls.len() + fp.roof.len());
+    let mut indices = Vec::with_capacity(6 * walls.len() + fp.roof.len() + 3 * fp.shaped.len());
     for q in 0..count {
         let base = q.saturating_mul(4);
         indices.extend([0, 1, 2, 0, 2, 3].map(|d| base.saturating_add(d)));
     }
     indices.extend(fp.roof.iter().map(|i| i.saturating_add(roof_start)));
-    Mesh { key: fp.key, center, vertices, indices }
+    indices.extend((shaped_start..positions.len()).map(|i| i as u32));
+    Mesh {
+        key: fp.key,
+        center,
+        vertices,
+        indices,
+    }
 }
 
 /// Вершин в сетке тайла: по 4 на стену и по одной на точку крыши.
 pub fn vertex_count(fp: &Footprint) -> usize {
-    4 * fp.wall.iter().filter(|w| **w).count() + fp.latlon.len()
+    4 * fp.wall.iter().filter(|w| **w).count() + fp.latlon.len() + 3 * fp.shaped.len()
 }
 
 /// Тайлы зданий уровня [`LEVEL`] ближе reach к глазу, ближние первыми.
