@@ -2731,7 +2731,7 @@ Wavelength	Длина волны
  MHz	 МГц
 Include OpenFreeMap buildings	Учитывать здания OpenFreeMap
 Fresnel obstruction	Зона Френеля задета
-Green: clear zone. Yellow: Fresnel obstruction. Red: blocked line.	Зелёный — зона свободна, жёлтый — зона задета, красный — прямая перекрыта.
+Green: clear zone. Yellow: Fresnel obstruction. Red: blocked line.	Зелёный цвет обозначает свободную зону. Жёлтый показывает препятствие в зоне. Красный показывает перекрытую прямую.
 Reduce the radius to load the building tiles.	Уменьши радиус для загрузки тайлов зданий.
 Some building tiles did not load.	Часть тайлов зданий не загрузилась.
 Loading building tiles…	Загрузка тайлов зданий…
