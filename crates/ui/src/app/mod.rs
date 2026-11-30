@@ -2078,7 +2078,7 @@ impl LiteApp {
                 self.view_contours = Some(crate::isolines::ViewJob::new(self.lang, lat, lon, side, step, radius, max_level, now));
                 self.open_message = Some(tr(self.lang, "Contours of the view are built: the heights are loaded first.").to_string());
             }
-            Choice::Viewshed | Choice::Insolation | Choice::Shadows => {
+            Choice::Viewshed | Choice::RadioVisibility | Choice::Insolation | Choice::Shadows => {
                 let Some((lat, lon)) = point else {
                     return;
                 };
@@ -2086,7 +2086,7 @@ impl LiteApp {
                 let coords = format!("{lat:.5}, {lon:.5}");
                 let title = if name.is_empty() { coords } else { format!("{name}  {coords}") };
                 let (slot, kind) = match choice {
-                    Choice::Viewshed => (&mut self.viewshed, crate::pointcalc::Kind::Viewshed),
+                    Choice::Viewshed | Choice::RadioVisibility => (&mut self.viewshed, crate::pointcalc::Kind::Viewshed),
                     Choice::Shadows => (&mut self.shadows, crate::pointcalc::Kind::Shadows),
                     _ => (&mut self.insolation, crate::pointcalc::Kind::Insolation),
                 };
@@ -2096,6 +2096,9 @@ impl LiteApp {
                         let unix = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
                         *slot = Some(crate::pointcalc::Calc::new(kind, lat, lon, title, unix));
                     }
+                }
+                if let Some(calc) = slot.as_mut().filter(|c| c.kind == crate::pointcalc::Kind::Viewshed) {
+                    calc.set_radio(matches!(choice, Choice::RadioVisibility));
                 }
                 self.join_site(&choice, lat, lon);
             }
@@ -3445,6 +3448,9 @@ impl LiteApp {
                 Err(_) if loaded.missing => None,
                 Err(_) => continue,
             };
+            if let Some(calc) = &mut self.viewshed {
+                calc.add_radio_buildings(loaded.key, bytes.as_deref().map(Vec::as_slice));
+            }
             if self.label_keys.contains(&loaded.key) {
                 self.labels.add(loaded.key, bytes.clone());
             }
@@ -4496,6 +4502,11 @@ impl eframe::App for LiteApp {
         } else {
             self.building_keys.clear();
             self.building_only.clear();
+        }
+        if let Some(calc) = &self.viewshed {
+            let missing: Vec<_> = calc.wanted_buildings().iter().copied()
+                .filter(|key| !vector_tiles.iter().any(|(k, _)| k == key)).collect();
+            vector_tiles.extend(missing.into_iter().map(|k| (k, lod::INFINITE_PRIORITY)));
         }
         self.loaders.places.want(&vector_tiles);
         // Уровень высот горизонталей: открытое море - глубины с уровня

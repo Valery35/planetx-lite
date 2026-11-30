@@ -33,6 +33,9 @@ pub const MAX_TILES: usize = 64;
 pub const TILE: usize = 256;
 pub const VISIBLE: [u8; 3] = [40, 200, 60];
 pub const HIDDEN: [u8; 3] = [200, 40, 40];
+pub const FRESNEL: [u8; 3] = [235, 190, 35];
+pub const RADIO_STEPS: usize = 120;
+pub const LIGHT_MHZ: f64 = 299.792458;
 /// Непрозрачность раскраски поверх снимка.
 pub const OPACITY: f64 = 0.45;
 /// Большая полуось WGS84 - радиус тела по умолчанию.
@@ -169,6 +172,7 @@ pub struct Viewshed {
     pub rays: usize,
     pub steps: usize,
     pub visible: Vec<bool>,
+    pub radio: Option<Vec<u8>>,
 }
 
 impl Viewshed {
@@ -186,23 +190,23 @@ impl Viewshed {
         if total > 0.0 { seen / total } else { 0.0 }
     }
 
-    /// Видимость в точках (широта, долгота): (видно, внутри круга).
-    pub fn at(&self, points: &[(f64, f64)], radius: f64) -> Vec<(bool, bool)> {
+    /// Класс в точке: 255 вне круга, 2 - задета зона Френеля.
+    pub fn classes(&self, points: &[(f64, f64)], radius: f64) -> Vec<u8> {
         let (rays, steps) = (self.rays.max(1) as i64, self.steps.max(1) as i64);
-        points
-            .iter()
-            .map(|&(lat, lon)| {
-                let (dist, az) = distance_bearing(self.lat, self.lon, lat, lon, radius);
-                let ray = ((az / 360.0 * rays as f64).round_ties_even() as i64).rem_euclid(rays);
-                let index = (dist / self.step).round_ties_even() as i64 - 1;
-                let inside = dist <= self.radius_m;
-                // Клетка самой точки наблюдения.
-                let near = index < 0;
-                let index = index.clamp(0, steps - 1);
-                let seen = self.visible.get((ray * steps + index) as usize).copied().unwrap_or(false) || near;
-                (seen && inside, inside)
-            })
-            .collect()
+        points.iter().map(|&(lat, lon)| {
+            let (dist, az) = distance_bearing(self.lat, self.lon, lat, lon, radius);
+            if dist > self.radius_m { return 255; }
+            let ray = ((az / 360.0 * rays as f64).round_ties_even() as i64).rem_euclid(rays);
+            let index = (dist / self.step).round_ties_even() as i64 - 1;
+            if index < 0 { return 1; }
+            let k = (ray * steps + index.min(steps - 1)) as usize;
+            self.radio.as_ref().and_then(|r| r.get(k)).copied()
+                .unwrap_or_else(|| u8::from(self.visible.get(k).copied().unwrap_or(false)))
+        }).collect()
+    }
+
+    pub fn at(&self, points: &[(f64, f64)], radius: f64) -> Vec<(bool, bool)> {
+        self.classes(points, radius).into_iter().map(|v| (v == 1 || v == 2, v != 255)).collect()
     }
 }
 
@@ -238,7 +242,144 @@ pub fn compute(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, p
             before = before.max(slope_ground);
         }
     }
-    Some(Viewshed { lat, lon, radius_m, step, rays, steps, visible })
+    Some(Viewshed { lat, lon, radius_m, step, rays, steps, visible, radio: None })
+}
+
+/// Тайлы зданий вокруг передатчика. При слишком большой рамке возвращает None.
+pub fn radio_building_tiles(lat: f64, lon: f64, reach: f64) -> Option<Vec<(u32, u32, u32)>> {
+    let level = crate::buildings::LEVEL;
+    let (south, north, west, east) = circle_box(lat, lon, reach, EARTH_RADIUS);
+    let (x0, y0) = lonlat_to_tile(north, west, level);
+    let (x1, y1) = lonlat_to_tile(south, east, level);
+    if (x1 - x0 + 1) * (y1 - y0 + 1) > MAX_TILES as i64 { return None; }
+    Some((x0..=x1).flat_map(|x| (y0..=y1).map(move |y| (level, x as u32, y as u32))).collect())
+}
+
+/// Растр высот крыш над землёй, по контурам и дворам зданий.
+pub struct RadioRoofs {
+    lat0: f64,
+    lon0: f64,
+    dy: f64,
+    dx: f64,
+    side: usize,
+    values: Vec<f64>,
+}
+
+impl RadioRoofs {
+    pub fn new(lat: f64, lon: f64, reach: f64) -> Self {
+        let side = (2.0 * reach).ceil().clamp(1.0, 1024.0) as usize;
+        let dy = (2.0 * reach / (EARTH_RADIUS * side as f64)).to_degrees();
+        let dx = dy / lat.to_radians().cos().max(1e-6);
+        Self { lat0: lat - dy * side as f64 / 2.0, lon0: lon - dx * side as f64 / 2.0,
+               dy, dx, side, values: vec![0.0; side * side] }
+    }
+
+    pub fn add(&mut self, fp: &crate::buildings::Footprint) {
+        let mut outlines = vec![Vec::new(); fp.height.len()];
+        let mut visited = vec![false; fp.latlon.len()];
+        for k in 0..fp.latlon.len() {
+            if visited[k] { continue; }
+            let mut ring = Vec::new();
+            let mut i = k;
+            while !visited[i] {
+                visited[i] = true;
+                let [lat, lon] = fp.latlon[i];
+                ring.push(((lat - self.lat0) / self.dy, (lon - self.lon0) / self.dx));
+                i = fp.next[i];
+            }
+            outlines[fp.owner[k]].push(ring);
+        }
+        for (rings, h) in outlines.iter().zip(&fp.height) {
+            let Some(outer) = rings.first() else { continue; };
+            let [y0, x0, y1, x1] = outer.iter().fold(
+                [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
+                |[y0,x0,y1,x1], &(y,x)| [y0.min(y),x0.min(x),y1.max(y),x1.max(x)]);
+            let start = |v: f64| (v.floor() as usize).min(self.side);
+            let end = |v: f64| (v.ceil() as usize).min(self.side);
+            for row in start(y0)..end(y1) {
+                for col in start(x0)..end(x1) {
+                    let (y, x) = (row as f64 + 0.5, col as f64 + 0.5);
+                    let inside = rings.iter().fold(false, |inside, ring|
+                        ring.iter().zip(ring.iter().cycle().skip(1)).fold(inside, |hit, (&(a,b), &(c,d))|
+                            hit ^ ((a > y) != (c > y) && x < b + (y-a)*(d-b)/(c-a))));
+                    if inside {
+                        let value = &mut self.values[row * self.side + col];
+                        *value = value.max(*h);
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn heights(&self, points: &[(f64, f64)]) -> Vec<f64> {
+        points.iter().map(|&(lat, lon)| {
+            let y = (lat - self.lat0) / self.dy;
+            let x = (lon - self.lon0) / self.dx;
+            if x >= 0.0 && y >= 0.0 && x < self.side as f64 && y < self.side as f64 {
+                self.values[y as usize * self.side + x as usize]
+            } else { 0.0 }
+        }).collect()
+    }
+}
+
+/// Радиовидимость с просветом 60 % первой зоны Френеля.
+pub fn compute_radio(lat: f64, lon: f64, reach: f64, heights: Heights, roofs: Option<Heights>, params: &Params, mhz: f64) -> Option<Viewshed> {
+    if !(reach.is_finite() && reach > 0.0 && params.radius.is_finite() && params.radius > 0.0 && mhz.is_finite() && mhz > 0.0) {
+        return None;
+    }
+    let (rays, steps, step) = layout(reach, reach / RADIO_STEPS as f64);
+    let bearings: Vec<_> = (0..rays).map(|i| i as f64 * 360.0 / rays as f64).collect();
+    let dist: Vec<_> = (1..=steps).map(|i| step * i as f64).collect();
+    let points = destinations(lat, lon, &bearings, &dist, params.radius);
+    let ground = heights(&points);
+    let building = roofs.map(|sample| sample(&points));
+    if ground.len() != points.len() || building.as_ref().is_some_and(|r| r.len() != points.len()) { return None; }
+    let eye = heights(&[(lat, lon)]).first()? + params.observer;
+    let buried = roofs.and_then(|r| r(&[(lat, lon)]).first().copied()).is_some_and(|h| h > params.observer);
+    let bend = 2.0 * params.radius / (1.0 - params.refraction);
+    let wave = 0.36 * LIGHT_MHZ / mhz;
+    let mut top = Vec::with_capacity(ground.len());
+    let mut ends = Vec::with_capacity(ground.len());
+    let mut classes = Vec::with_capacity(ground.len());
+    for ray in 0..rays {
+        let mut skyline = f64::NEG_INFINITY;
+        for (i, &d) in dist.iter().enumerate() {
+            let idx = ray * steps + i;
+            let g = ground[idx];
+            let obstruction = g + building.as_ref().map_or(0.0, |r| r[idx]);
+            let correction = eye + d * d / bend;
+            let slope = (g + params.target - correction) / d;
+            top.push(obstruction - correction);
+            ends.push(slope);
+            classes.push(u8::from(!buried && obstruction <= g + params.target && slope >= skyline));
+            skyline = skyline.max(top[idx] / d);
+        }
+    }
+    let angle = std::f64::consts::TAU / rays as f64;
+    for (i, &d) in dist.iter().enumerate().take(steps - 1) {
+        let max_cross = (wave * d.min(reach / 4.0)).sqrt();
+        let limit = ((max_cross / d).min(1.0).asin() / angle).ceil().min((rays / 4) as f64) as isize;
+        for offset in -limit..=limit {
+            let turn = offset as f64 * angle;
+            let along = d * turn.cos();
+            if along <= 0.0 { continue; }
+            let cross2 = (d * turn.sin()).powi(2);
+            for (j, &distance) in dist.iter().enumerate().skip(i + 1) {
+                let squared = wave * along * (1.0 - along / distance) - cross2;
+                if squared <= 0.0 { continue; }
+                let vertical = squared.sqrt();
+                for ray in 0..rays {
+                    let k = ray * steps + j;
+                    let obstacle = (ray as isize - offset).rem_euclid(rays as isize) as usize * steps + i;
+                    if classes[k] == 1 && ends[k] * along < top[obstacle] + vertical {
+                        classes[k] = 2;
+                    }
+                }
+            }
+        }
+    }
+    let visible = classes.iter().map(|&c| c != 0).collect();
+    Some(Viewshed { lat, lon, radius_m: reach, step, rays, steps, visible, radio: Some(classes) })
 }
 
 /// Видимость сеткой широт и долгот для GeoTIFF, `raster` модуля: байты -
@@ -251,7 +392,7 @@ pub fn raster(result: &Viewshed, radius: f64) -> (crate::geotiff::LatLonGrid, Ve
     let cols = ((east - west) / dlon).ceil().max(1.0) as usize;
     let grid = crate::geotiff::LatLonGrid { north: north - 0.5 * dlat, west: west + 0.5 * dlon, dlat, dlon, cols, rows };
     let points: Vec<(f64, f64)> = (0..rows).flat_map(|r| (0..cols).map(move |c| (grid.north - r as f64 * dlat, grid.west + c as f64 * dlon))).collect();
-    let values = result.at(&points, radius).into_iter().map(|(seen, inside)| if inside { u8::from(seen) } else { crate::geotiff::BYTE_NODATA }).collect();
+    let values = result.classes(&points, radius);
     (grid, values)
 }
 
@@ -264,16 +405,13 @@ pub fn tile_rgba(viewshed: &Viewshed, points: &[(f64, f64)], radius: f64) -> Vec
         [c(rgb[0]), c(rgb[1]), c(rgb[2]), alpha]
     };
     viewshed
-        .at(points, radius)
+        .classes(points, radius)
         .into_iter()
-        .map(|(seen, inside)| {
-            if seen {
-                paint(VISIBLE)
-            } else if inside {
-                paint(HIDDEN)
-            } else {
-                [0; 4]
-            }
+        .map(|value| match value {
+            0 => paint(HIDDEN),
+            1 => paint(VISIBLE),
+            2 => paint(FRESNEL),
+            _ => [0; 4],
         })
         .collect()
 }

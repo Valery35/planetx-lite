@@ -154,3 +154,24 @@ fn raster_marks_seen_hidden_and_outside() {
     let behind = along(90.0, &[3000.0])[0];
     assert_eq!(at(behind.0, behind.1), 0);
 }
+
+#[test]
+fn radio_frequency_and_off_axis_building() -> Result<(), &'static str> {
+    use data::viewshed as radio;
+    let params = radio::Params { observer: 20.0, target: 20.0, ..radio::Params::default() };
+    let ground = |points: &[(f64, f64)]| vec![0.0; points.len()];
+    let (rays, _, _) = radio::layout(2000.0, 2000.0 / radio::RADIO_STEPS as f64);
+    let test_at = |building_bearing: f64, mhz| {
+        let (y, x) = radio::destination(0.0, 0.0, building_bearing, 1000.0, params.radius);
+        let roofs = |points: &[(f64, f64)]| points.iter().map(|&(lat, lon)|
+            if (lat-y).abs() < 0.000001 && (lon-x).abs() < 0.000001 { 30.0 } else { 0.0 }).collect();
+        radio::compute_radio(0.0, 0.0, 2000.0, &ground, Some(&roofs), &params, mhz)
+            .and_then(|r| r.radio).and_then(|r| r.get(radio::RADIO_STEPS - 1).copied())
+            .ok_or("missing radio result")
+    };
+    let next = 360.0 / rays as f64;
+    assert_eq!(test_at(next, 100.0)?, 2);
+    assert_eq!(test_at(next, 2400.0)?, 1);
+    assert_eq!(test_at(0.0, 2400.0)?, 0);
+    Ok(())
+}

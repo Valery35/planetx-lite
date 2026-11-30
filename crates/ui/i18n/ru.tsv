@@ -2724,3 +2724,16 @@ OKTMO	ОКТМО
 Region	Регион
 In these borders since	В этих границах с
 Administrative centre	Административный центр
+Radio visibility	Радиовидимость
+Radio visibility {time}	Радиовидимость {time}
+Frequency	Частота
+Wavelength	Длина волны
+ MHz	 МГц
+Include OpenFreeMap buildings	Учитывать здания OpenFreeMap
+Fresnel obstruction	Зона Френеля задета
+Green: clear zone. Yellow: Fresnel obstruction. Red: blocked line.	Зелёный — зона свободна, жёлтый — зона задета, красный — прямая перекрыта.
+Reduce the radius to load the building tiles.	Уменьши радиус для загрузки тайлов зданий.
+Some building tiles did not load.	Часть тайлов зданий не загрузилась.
+Loading building tiles…	Загрузка тайлов зданий…
+Radio visibility…	Радиовидимость…
+Fresnel clearance with terrain and buildings.	Просвет зоны Френеля с учётом рельефа и зданий.

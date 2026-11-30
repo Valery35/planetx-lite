@@ -96,6 +96,9 @@ struct Job {
     b: f64,
     /// Участок инсоляции.
     ring: Option<Vec<(f64, f64)>>,
+    frequency: Option<f64>,
+    building_keys: Vec<TileKey>,
+    roofs: Option<viewshed::RadioRoofs>,
 }
 
 /// Видимость из точки - на общем слое вида окон анализа, как
@@ -130,6 +133,9 @@ pub struct Calc {
     observer: f64,
     target: f64,
     radius_km: f64,
+    radio: bool,
+    frequency: f64,
+    include_buildings: bool,
     first: (i64, u32, u32),
     last: (i64, u32, u32),
     status: String,
@@ -163,6 +169,9 @@ impl Calc {
             observer: 2.0,
             target: 0.0,
             radius_km: 10.0,
+            radio: false,
+            frequency: 900.0,
+            include_buildings: true,
             first: today,
             last: today,
             status: String::new(),
@@ -223,12 +232,16 @@ impl Calc {
         if self.open { self.site.as_mut() } else { None }
     }
 
+    pub fn set_radio(&mut self, on: bool) {
+        self.radio = on;
+    }
+
     fn build(&mut self, lang: Lang, now: f64) {
         let (keys, a, b, lat, lon, radius_m, ring) = match self.kind {
             Kind::Viewshed => {
                 let (lat, lon) = self.point;
                 let radius_m = self.radius_km * 1000.0;
-                let cell = radius_m / viewshed::STEPS as f64;
+                let cell = radius_m / if self.radio { viewshed::RADIO_STEPS } else { viewshed::STEPS } as f64;
                 (viewshed::height_tiles(lat, lon, radius_m, cell, viewshed::EARTH_RADIUS, terrain::MAX_LEVEL).1, self.observer, self.target, lat, lon, radius_m, None)
             }
             Kind::Insolation | Kind::Shadows => {
@@ -247,7 +260,33 @@ impl Calc {
                 (keys, day_start(self.first), day_start(self.last), lat, lon, radius_m, Some(site.site.ring.clone()))
             }
         };
-        self.job = Some(Job { lat, lon, radius_m, keys, started: now, missing: false, stage: Stage::Heights, a, b, ring });
+        let frequency = (self.kind == Kind::Viewshed && self.radio).then_some(self.frequency);
+        let (building_keys, roofs) = if frequency.is_some() && self.include_buildings {
+            let Some(keys) = viewshed::radio_building_tiles(lat, lon, radius_m) else {
+                self.status = tr(lang, "Reduce the radius to load the building tiles.").into();
+                return;
+            };
+            (keys, Some(viewshed::RadioRoofs::new(lat, lon, radius_m)))
+        } else {
+            (Vec::new(), None)
+        };
+        self.job = Some(Job { lat, lon, radius_m, keys, started: now, missing: false, stage: Stage::Heights, a, b, ring, frequency, building_keys, roofs });
+    }
+
+    pub fn wanted_buildings(&self) -> &[TileKey] {
+        self.job.as_ref().map_or(&[], |j| &j.building_keys)
+    }
+
+    pub fn add_radio_buildings(&mut self, key: TileKey, bytes: Option<&[u8]>) {
+        let Some(job) = &mut self.job else { return; };
+        let Some(i) = job.building_keys.iter().position(|&k| k == key) else { return; };
+        if let Some(data) = bytes {
+            let Ok(parsed) = data::buildings::footprints(key, data) else { return; };
+            if let (Some(grid), Some(fp)) = (&mut job.roofs, parsed) {
+                grid.add(&fp);
+            }
+        }
+        job.building_keys.swap_remove(i);
     }
 
     /// Готовый слой - расчётом для «Моих меток», `_viewshed_done`
@@ -265,15 +304,23 @@ impl Calc {
                     .map(|v| match *v {
                         1 => paint(viewshed::VISIBLE, viewshed::OPACITY),
                         0 => paint(viewshed::HIDDEN, viewshed::OPACITY),
+                        2 => paint(viewshed::FRESNEL, viewshed::OPACITY),
                         _ => [0; 4],
                     })
                     .collect();
                 let tiff = data::geotiff::write_byte(&grid, &values).unwrap_or_default();
-                let name = trf(lang, "Viewshed {time}", &[("time", &analysis::clock(stamp))]);
+                let radio = v.radio.is_some();
+                let title = if radio { "Radio visibility" } else { "Viewshed" };
+                let name = trf(lang, if radio { "Radio visibility {time}" } else { "Viewshed {time}" }, &[("time", &analysis::clock(stamp))]);
                 let [hr, hg, hb] = viewshed::HIDDEN;
                 let [vr, vg, vb] = viewshed::VISIBLE;
-                let look = analysis::Look::Classes(vec![(0.0, [hr, hg, hb, 255], tr(lang, "Hidden").to_string()), (1.0, [vr, vg, vb, 255], tr(lang, "Visible").to_string())]);
-                (tr(lang, "Viewshed"), circle(v.lat, v.lon, v.radius_m), ResultLayer { name, grid, rgba, tiff, stem: "viewshed".into(), summary: String::new(), look: Some((look, viewshed::OPACITY)) })
+                let mut classes = vec![(0.0, [hr, hg, hb, 255], tr(lang, "Hidden").to_string()), (1.0, [vr, vg, vb, 255], tr(lang, "Visible").to_string())];
+                if radio {
+                    let [r,g,b] = viewshed::FRESNEL;
+                    classes.push((2.0, [r,g,b,255], tr(lang, "Fresnel obstruction").to_string()));
+                }
+                let look = analysis::Look::Classes(classes);
+                (tr(lang, title), circle(v.lat, v.lon, v.radius_m), ResultLayer { name, grid, rgba, tiff, stem: "viewshed".into(), summary: String::new(), look: Some((look, viewshed::OPACITY)) })
             }
             Layer::Insolation(r) => {
                 let (grid, hours) = r.raster(insolation::EARTH_RADIUS);
@@ -329,12 +376,23 @@ impl Calc {
                     self.status = trf(lang, "Loading heights: {done} of {total}", &[("done", &done), ("total", &job.keys.len().to_string())]);
                     return missing;
                 }
+                if !job.building_keys.is_empty() && now - job.started < WAIT {
+                    self.status = tr(lang, "Loading building tiles…").into();
+                    return Vec::new();
+                }
                 job.missing = !missing.is_empty();
                 match self.kind {
                     Kind::Viewshed => {
                         let params = viewshed::Params { observer: job.a, target: job.b, ..viewshed::Params::default() };
                         let cell = job.radius_m / viewshed::STEPS as f64;
-                        let result = viewshed::compute(job.lat, job.lon, job.radius_m, cell, heights, &params);
+                        let result = if let Some(mhz) = job.frequency {
+                            let tops = |points: &[(f64, f64)]| job.roofs.as_ref().map_or_else(
+                                || vec![0.0; points.len()], |r| r.heights(points));
+                            viewshed::compute_radio(job.lat, job.lon, job.radius_m, heights, Some(&tops), &params, mhz)
+                        } else {
+                            viewshed::compute(job.lat, job.lon, job.radius_m, cell, heights, &params)
+                        };
+                        let incomplete_buildings = !job.building_keys.is_empty();
                         let missing = job.missing;
                         self.job = None;
                         match result {
@@ -344,6 +402,14 @@ impl Calc {
                                 self.status = trf(lang, "{share} of the circle area is visible. The computation step is {step} m.", &[("share", &share), ("step", &step)]);
                                 if missing {
                                     self.status = format!("{} {}", self.status, tr(lang, "Not all heights are loaded, the computation used less detailed ones."));
+                                }
+                                if r.radio.is_some() {
+                                    self.status.push(' ');
+                                    self.status.push_str(tr(lang, "Green: clear zone. Yellow: Fresnel obstruction. Red: blocked line."));
+                                }
+                                if incomplete_buildings {
+                                    self.status.push(' ');
+                                    self.status.push_str(tr(lang, "Some building tiles did not load."));
                                 }
                                 self.status = format!("{} {}", self.status, analysis::built_text(lang, clock_now()));
                                 self.layer = Some(Layer::Viewshed(Arc::new(r)));
@@ -465,6 +531,7 @@ impl Calc {
         let mut open = true;
         let mut pressed = None;
         let title = match self.kind {
+            Kind::Viewshed if self.radio => tr(lang, "Radio visibility"),
             Kind::Viewshed => tr(lang, "Viewshed from a point"),
             Kind::Insolation => tr(lang, "Insolation"),
             Kind::Shadows => tr(lang, "Shadows"),
@@ -488,6 +555,20 @@ impl Calc {
                         ui.add(egui::DragValue::new(&mut self.radius_km).range(0.1..=100.0).speed(0.1).fixed_decimals(1).suffix(tr(lang, " km")))
                             .on_hover_text(tr(lang, "Radius of the computed circle. A larger radius gives a coarser step, the step is about one five-hundredth of the radius."));
                         ui.end_row();
+                        ui.label(tr(lang, "Radio visibility"));
+                        ui.checkbox(&mut self.radio, "");
+                        ui.end_row();
+                        if self.radio {
+                            ui.label(tr(lang, "Frequency"));
+                            ui.add(egui::DragValue::new(&mut self.frequency).range(30.0..=100000.0).speed(1.0).suffix(tr(lang, " MHz")));
+                            ui.end_row();
+                            ui.label(tr(lang, "Wavelength"));
+                            ui.label(format!("{:.4}{}", viewshed::LIGHT_MHZ / self.frequency, tr(lang, " m")));
+                            ui.end_row();
+                            ui.label(tr(lang, "Include OpenFreeMap buildings"));
+                            ui.checkbox(&mut self.include_buildings, "");
+                            ui.end_row();
+                        }
                     }
                     Kind::Insolation => {
                         ui.label(tr(lang, "First day"));
@@ -767,7 +848,7 @@ mod tests {
 
     #[test]
     fn painter_skips_far_tiles() {
-        let v = Viewshed { lat: 59.0, lon: 30.0, radius_m: 1000.0, step: 2.0, rays: 4, steps: 2, visible: vec![true; 8] };
+        let v = Viewshed { lat: 59.0, lon: 30.0, radius_m: 1000.0, step: 2.0, rays: 4, steps: 2, visible: vec![true; 8], radio: None };
         let p = painter(&Layer::Viewshed(Arc::new(v)));
         // Тайл уровня 2 у Австралии далеко от круга.
         assert!(p((2, 3, 2)).is_none());
