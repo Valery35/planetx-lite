@@ -443,7 +443,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pitched_roof_requires_a_known_shape() {
+    fn pitched_roof_requires_a_known_shape() -> Result<(), &'static str> {
         let ring = [[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]];
         assert!(Roof::from_attrs(&HashMap::new()).surface(&ring, 1.0, 10.0).is_none());
         for shape in ["", "  ", "unknown", "mixed"] {
@@ -451,25 +451,27 @@ mod tests {
             assert!(Roof::from_attrs(&attrs).surface(&ring, 1.0, 10.0).is_none());
         }
         let gabled = HashMap::from([("roof_shape".into(), Value::Str("gabled".into()))]);
-        let (rise, triangles) = Roof::from_attrs(&gabled).surface(&ring, 1.0, 10.0).expect("gabled roof has faces");
+        let (rise, triangles) = Roof::from_attrs(&gabled).surface(&ring, 1.0, 10.0).ok_or("missing gabled roof")?;
         assert!((rise - 3.0 * 30_f64.to_radians().tan()).abs() < 1e-9);
         assert!(triangles.iter().flatten().any(|(_, h)| (*h - rise).abs() < 1e-9));
         let attrs = HashMap::from([("roof_shape".into(), Value::Str("flat".into()))]);
         assert!(Roof::from_attrs(&attrs).surface(&ring, 1.0, 10.0).is_none());
+        Ok(())
     }
 
     #[test]
-    fn concave_hipped_roof_stays_inside_outline() {
+    fn concave_hipped_roof_stays_inside_outline() -> Result<(), &'static str> {
         let ring = [[0.0, 0.0], [10.0, 0.0], [10.0, 4.0], [4.0, 4.0], [4.0, 10.0], [0.0, 10.0]];
-        let faces = straight_skeleton(&ring).expect("valid concave polygon");
+        let faces = straight_skeleton(&ring).ok_or("missing skeleton")?;
         for &(p, h) in faces.iter().flatten() {
             assert!(p[0] <= 4.0 + 1e-7 || p[1] <= 4.0 + 1e-7);
             assert!((0.0..=1.0).contains(&h));
         }
+        Ok(())
     }
 
     #[test]
-    fn shaped_roofs_produce_finite_geometry() {
+    fn shaped_roofs_produce_finite_geometry() -> Result<(), &'static str> {
         let ring = [[0.0, 0.0], [24.0, 0.0], [24.0, 18.0], [0.0, 18.0]];
         for shape in [
             Shape::Hipped,
@@ -487,7 +489,7 @@ mod tests {
             Shape::Onion,
             Shape::Cone,
         ] {
-            let (rise, mesh) = Roof { shape, ..Roof::default() }.surface(&ring, 1.0, 20.0).expect("shaped roof has faces");
+            let (rise, mesh) = Roof { shape, ..Roof::default() }.surface(&ring, 1.0, 20.0).ok_or("missing shaped roof")?;
             assert!(
                 mesh.iter()
                     .flatten()
@@ -496,5 +498,6 @@ mod tests {
             );
             assert!(mesh.iter().flatten().any(|(_, h)| *h > 0.0), "{shape:?}");
         }
+        Ok(())
     }
 }
