@@ -451,7 +451,7 @@ mod tests {
             assert!(Roof::from_attrs(&attrs).surface(&ring, 1.0, 10.0).is_none());
         }
         let gabled = HashMap::from([("roof_shape".into(), Value::Str("gabled".into()))]);
-        let (rise, triangles) = Roof::from_attrs(&gabled).surface(&ring, 1.0, 10.0).unwrap();
+        let (rise, triangles) = Roof::from_attrs(&gabled).surface(&ring, 1.0, 10.0).expect("gabled roof has faces");
         assert!((rise - 3.0 * 30_f64.to_radians().tan()).abs() < 1e-9);
         assert!(triangles.iter().flatten().any(|(_, h)| (*h - rise).abs() < 1e-9));
         let attrs = HashMap::from([("roof_shape".into(), Value::Str("flat".into()))]);
@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn concave_hipped_roof_stays_inside_outline() {
         let ring = [[0.0, 0.0], [10.0, 0.0], [10.0, 4.0], [4.0, 4.0], [4.0, 10.0], [0.0, 10.0]];
-        let faces = straight_skeleton(&ring).unwrap();
+        let faces = straight_skeleton(&ring).expect("valid concave polygon");
         for &(p, h) in faces.iter().flatten() {
             assert!(p[0] <= 4.0 + 1e-7 || p[1] <= 4.0 + 1e-7);
             assert!((0.0..=1.0).contains(&h));
@@ -487,7 +487,7 @@ mod tests {
             Shape::Onion,
             Shape::Cone,
         ] {
-            let (rise, mesh) = Roof { shape, ..Roof::default() }.surface(&ring, 1.0, 20.0).unwrap();
+            let (rise, mesh) = Roof { shape, ..Roof::default() }.surface(&ring, 1.0, 20.0).expect("shaped roof has faces");
             assert!(
                 mesh.iter()
                     .flatten()
