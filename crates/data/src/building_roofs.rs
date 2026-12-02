@@ -51,7 +51,7 @@ impl Roof {
             .to_ascii_lowercase()
             .replace(['-', ' '], "_");
         let shape = match name.as_str() {
-            "" | "gabled" | "pitched" | "gabled_height_moved" | "gabled_irregular" | "double_saltbox" | "quadruple_saltbox" => Gabled,
+            "gabled" | "pitched" | "gabled_height_moved" | "gabled_irregular" | "double_saltbox" | "quadruple_saltbox" => Gabled,
             "hipped" | "side_hipped" | "hipped_and_gabled" | "pyramidal" | "pyramid" => Hipped,
             "half_hipped" | "side_half_hipped" => HalfHipped,
             "saltbox" => Saltbox,
@@ -443,9 +443,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_roof_and_flat_override() {
+    fn pitched_roof_requires_a_known_shape() {
         let ring = [[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]];
-        let (rise, triangles) = Roof::from_attrs(&HashMap::new()).surface(&ring, 1.0, 10.0).unwrap();
+        assert!(Roof::from_attrs(&HashMap::new()).surface(&ring, 1.0, 10.0).is_none());
+        for shape in ["", "  ", "unknown", "mixed"] {
+            let attrs = HashMap::from([("roof_shape".into(), Value::Str(shape.into()))]);
+            assert!(Roof::from_attrs(&attrs).surface(&ring, 1.0, 10.0).is_none());
+        }
+        let gabled = HashMap::from([("roof_shape".into(), Value::Str("gabled".into()))]);
+        let (rise, triangles) = Roof::from_attrs(&gabled).surface(&ring, 1.0, 10.0).unwrap();
         assert!((rise - 3.0 * 30_f64.to_radians().tan()).abs() < 1e-9);
         assert!(triangles.iter().flatten().any(|(_, h)| (*h - rise).abs() < 1e-9));
         let attrs = HashMap::from([("roof_shape".into(), Value::Str("flat".into()))]);
