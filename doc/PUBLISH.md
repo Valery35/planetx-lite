@@ -90,6 +90,15 @@
 
 ## Журнал публикаций
 
+### PlanetX 1.46.1, PlanetX Lite 0.31.1 и RustPlanetX 0.7.1, 3 декабря 2026 года
+
+Исправление крыш без указанной формы. По одному общему анонсу на площадку.
+
+- GitHub [QGIS](https://github.com/Valery35/planetx/releases/tag/v1.46.1), [Lite](https://github.com/Valery35/planetx-lite/releases/tag/v0.31.1), [RustPlanetX](https://github.com/Valery35/rustplanetx/releases/tag/v0.7.1).
+- [Каталог QGIS](https://plugins.qgis.org/plugins/planetx/version/1.46.1/) одобрил выпуск. [Заявка в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/107) открыта.
+- Пакеты обновлены в локальных папках Dropbox. Бот Telegram обработал выпуски, публикацию подтверждает автор.
+- [ВК](https://vk.ru/wall-241229428_88), [X](https://x.com/Valery35/status/2128322931772027194), [Mastodon](https://en.osm.town/@Vaery35/117720180759265590), [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7534091575702802432/), [личная страница Facebook](https://www.facebook.com/valery35/posts/pfbid02q8k9j8W5YKJ8aUoatkvZdNBZizfKiXp5icJwuMR3EYD2vh2R53GdumBrG9yfJk7ql).
+
 ### PlanetX 1.45.2, 25 ноября 2026 года
 
 Тексты - planetx/site/posts_1.45.2_social.md, статьи нет, выпуск малый. Исправление шипов на вальмовых крышах сложных контуров. По слову автора «Публикуй».
