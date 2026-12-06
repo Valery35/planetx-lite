@@ -190,12 +190,13 @@ fn wrangel_fill_reaches_inner_dateline_tiles() {
 }
 
 #[test]
-fn projected_geojson_preserves_polar_edges_and_heights() {
+fn projected_geojson_preserves_polar_edges_and_heights() -> Result<(), String> {
     let source = r#"{"type":"FeatureCollection","crs":{"type":"name","properties":{"name":"EPSG:3411"}},"features":[{"type":"Feature","properties":{"name":"polar"},"geometry":{"type":"Polygon","coordinates":[[[-1670000,1390000,5],[-1450000,1230000,7],[-1220000,1460000,9],[-1400000,1600000,11],[-1670000,1390000,5]]]}}]}"#;
-    let layer = data::layers::read_geojson(source, "source").unwrap().remove(0);
+    let layer = data::layers::read_geojson(source, "source")?.remove(0);
     let item = &layer.items[0];
     assert_eq!(item.values, ["polar"]);
     assert!(item.parts[0].len() > 4);
     assert_eq!(item.heights[0].len(), item.parts[0].len());
     assert!(item.parts[0].iter().all(|&(lat, lon)| (65.0..75.0).contains(&lat) && lon.abs() > 160.0));
+    Ok(())
 }
