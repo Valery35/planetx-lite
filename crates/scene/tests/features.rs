@@ -326,7 +326,7 @@ fn filled_vertical_section_uses_vertex_heights() {
         let geo = ft::geometry(&shape).unwrap();
         assert_eq!(geo.triangles.len(), 9);
         let mut area = 0.0_f64;
-        for t in geo.triangles.chunks_exact(3) {
+        for t in geo.triangles.as_chunks::<3>().0 {
             let (a, b, c) = (xz[t[0] as usize], xz[t[1] as usize], xz[t[2] as usize]);
             area += ((b.0-a.0)*(c.1-a.1) - (b.1-a.1)*(c.0-a.0)).abs() / 2.;
         }
