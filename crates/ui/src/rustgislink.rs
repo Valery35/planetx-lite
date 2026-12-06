@@ -688,8 +688,13 @@ impl Channel for Pipe {
         self.call("info.project", serde_json::json!({"includeFields": false})).map(answer_text)
     }
 
-    /// `host.features` отвечает GeoJSON в WGS 84 сразу, без файла.
+    /// Родные координаты сохраняют форму прямых рёбер полярного слоя.
     fn features(&mut self, id: i64) -> Result<LayerData, String> {
+        if let Ok(native) = self.call("host.features", serde_json::json!({"layer": id, "crs": "layer"}))
+            && let Ok(mut layers) = data::layers::read_geojson(&native.to_string(), "layer")
+            && let Some(layer) = layers.pop() {
+            return Ok(layer);
+        }
         let geojson = self.call("host.features", serde_json::json!({"layer": id}))?;
         first_layer(geojson.to_string().into_bytes())
     }

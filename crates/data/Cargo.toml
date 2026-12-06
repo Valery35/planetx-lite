@@ -22,6 +22,7 @@ import = ["dep:terrio"]
 flate2.workspace = true
 serde_json.workspace = true
 terrio = { workspace = true, optional = true }
+terrio-crs = "=0.2.4"
 tiny-skia.workspace = true
 zip.workspace = true
 # Триангуляция Делоне промеров (src/sounding.rs), MIT и Apache 2.0.

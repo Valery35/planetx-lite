@@ -333,3 +333,15 @@ fn filled_vertical_section_uses_vertex_heights() {
         assert!((area-11.).abs() < 1e-10);
     }
 }
+
+#[test]
+fn wrangel_concave_ring_matches_its_greenwich_copy() {
+    let local = [(70.0, -4.0), (70.0, 4.0), (72.6, 4.0), (71.0, 0.0), (72.6, -4.0)];
+    let seam = local.map(|(lat, lon)| (lat, (lon as f64 + 360.0).rem_euclid(360.0) - 180.0));
+    let expected = ft::plane(&local);
+    let actual = ft::plane(&seam);
+    assert_eq!(ft::triangulate(&expected), ft::triangulate(&actual));
+    for (a, b) in actual.iter().zip(expected) {
+        assert!((a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6);
+    }
+}

@@ -137,6 +137,36 @@ fn text(v: &FieldValue) -> String {
 /// Точки частей в системе слоя с отметками Z.
 type RawParts = Vec<Vec<(f64, f64, Option<f64>)>>;
 
+/// Пересчёт в градусы с сохранением прямых сторон в исходной проекции.
+/// У шва четыре угла полярного прямоугольника не описывают его границу.
+/// Ограничиваем число дополнительных отсчётов у больших входных колец.
+fn convert_parts(raw: RawParts, shape: Shape, projected: bool, xy: impl Fn(f64, f64) -> Option<(f64, f64)>) -> Option<RawParts> {
+    let point = |(x, y, z)| xy(x, y).map(|(lon, lat)| (lon, lat, z));
+    raw.into_iter().map(|ring| {
+        let corners: Vec<_> = ring.iter().copied().map(point).collect::<Option<_>>()?;
+        if !projected || shape != Shape::Polygon || !corners.windows(2).any(|p| (p[0].0 - p[1].0).abs() > 180.0) {
+            return Some(corners);
+        }
+        let mut out = Vec::new();
+        let limit = (8192 / ring.len()).clamp(1, 512);
+        for i in 0..ring.len() {
+            let j = (i + 1) % ring.len();
+            let (lon, lat, _) = corners[i];
+            let (next_lon, next_lat, _) = corners[j];
+            let dx = ((next_lon - lon + 180.0).rem_euclid(360.0) - 180.0) * ((lat + next_lat) / 2.0).to_radians().cos();
+            let steps = ((dx.hypot(next_lat - lat) / 0.02).ceil() as usize).clamp(1, limit);
+            out.push(corners[i]);
+            let (a, b) = (ring[i], ring[j]);
+            for k in 1..steps {
+                let t = k as f64 / steps as f64;
+                let z = a.2.zip(b.2).map(|(za, zb)| za + t * (zb - za));
+                out.push(point((a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1), z))?);
+            }
+        }
+        Some(out)
+    }).collect()
+}
+
 /// Части и вид геометрии в системе слоя.
 #[cfg(feature = "import")]
 fn parts(g: &Geometry, out: &mut RawParts) -> Shape {
@@ -403,6 +433,11 @@ fn json_parts(g: &serde_json::Value, out: &mut RawParts, depth: usize) -> Option
 /// с испорченной геометрией пропускается.
 pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
     let root: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("GeoJSON: {e}"))?;
+    let epsg = root.pointer("/crs/properties/name").and_then(|v| v.as_str()).and_then(|s| s.strip_prefix("EPSG:")).and_then(|s| s.parse::<u32>().ok()).unwrap_or(4326);
+    let source = terrio_crs::SpatialRef::from_epsg(epsg).map_err(|e| e.to_string())?;
+    let transform = if epsg == 4326 { None } else {
+        Some(terrio_crs::Transformer::new(&source, &terrio_crs::SpatialRef::from_epsg(4326).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?)
+    };
     let features: Vec<&serde_json::Value> = match root["type"].as_str() {
         Some("FeatureCollection") => root["features"].as_array().ok_or("GeoJSON: нет объектов")?.iter().collect(),
         Some("Feature") => vec![&root],
@@ -451,6 +486,9 @@ pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
                 json_text(v)
             })
             .collect();
+        let raw = if let Some(t) = &transform {
+            convert_parts(raw, shape, !source.is_geographic(), |x, y| t.transform(x, y).ok()).ok_or("GeoJSON: ошибка пересчёта координат")?
+        } else { raw };
         let heights = raw.iter().map(|part| part.iter().map(|p| p.2).collect::<Option<Vec<f64>>>().unwrap_or_default()).collect();
         let parts: Vec<Vec<(f64, f64)>> = raw.into_iter().map(|part| part.into_iter().map(|(x, y, _)| (y, x)).collect()).collect();
         if parts.iter().flatten().any(|(lat, lon)| !in_degrees(*lon, *lat)) {
@@ -460,7 +498,7 @@ pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
     }
     let numeric = numeric.iter().zip(&filled).map(|(n, f)| *n && *f).collect();
     let layer_name = root["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(name).to_string();
-    Ok(vec![LayerData { name: layer_name, epsg: Some(4326), fields, numeric, items }])
+    Ok(vec![LayerData { name: layer_name, epsg: Some(epsg), fields, numeric, items }])
 }
 
 /// Слои из байтов файла. Точки пересчитываются в WGS84, объект, чья
@@ -492,21 +530,12 @@ pub fn read(bytes: Vec<u8>, name: &str) -> Result<Vec<LayerData>, String> {
                 }
             }
             let shape = f.geometry.as_ref().map_or(Shape::None, |g| parts(g, &mut raw));
+            let raw = if let Some(t) = &to_wgs {
+                let Some(converted) = convert_parts(raw, shape, !crs.is_geographic(), |x, y| t.transform(x, y).ok()) else { continue };
+                converted
+            } else { raw };
             let heights = raw.iter().map(|part| part.iter().map(|p| p.2).collect::<Option<Vec<f64>>>().unwrap_or_default()).collect();
-            let converted: Option<Vec<Vec<(f64, f64)>>> = raw
-                .into_iter()
-                .map(|part| {
-                    part.into_iter()
-                        .map(|(x, y, _)| match &to_wgs {
-                            Some(t) => t.transform(x, y).ok().map(|(lon, lat)| (lat, lon)),
-                            None => Some((y, x)),
-                        })
-                        .collect()
-                })
-                .collect();
-            let Some(parts) = converted else {
-                continue;
-            };
+            let parts: Vec<Ring> = raw.into_iter().map(|part| part.into_iter().map(|(x, y, _)| (y, x)).collect()).collect();
             if to_wgs.is_none() && parts.iter().flatten().any(|(lat, lon)| !in_degrees(*lon, *lat)) {
                 return Err(NO_CRS.to_string());
             }

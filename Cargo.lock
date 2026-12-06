@@ -586,6 +586,7 @@ dependencies = [
  "serde_json",
  "spade",
  "terrio",
+ "terrio-crs",
  "tiff",
  "tiny-skia",
  "weezl 0.2.1",

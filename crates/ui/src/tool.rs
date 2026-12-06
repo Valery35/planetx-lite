@@ -687,7 +687,7 @@ impl Tool {
                     for (p, _) in &pixels {
                         mesh.colored_vertex(to_screen(*p), fill);
                     }
-                    for tri in features::triangulate(&figure.points).as_chunks::<3>().0 {
+                    for tri in features::triangulate(&features::plane(&figure.points)).as_chunks::<3>().0 {
                         mesh.add_triangle(tri[0], tri[1], tri[2]);
                     }
                     painter.add(egui::Shape::mesh(mesh));
