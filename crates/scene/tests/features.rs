@@ -336,8 +336,8 @@ fn filled_vertical_section_uses_vertex_heights() {
 
 #[test]
 fn wrangel_concave_ring_matches_its_greenwich_copy() {
-    let local = [(70.0, -4.0), (70.0, 4.0), (72.6, 4.0), (71.0, 0.0), (72.6, -4.0)];
-    let seam = local.map(|(lat, lon)| (lat, (lon as f64 + 360.0).rem_euclid(360.0) - 180.0));
+    let local: [(f64, f64); 5] = [(70.0, -4.0), (70.0, 4.0), (72.6, 4.0), (71.0, 0.0), (72.6, -4.0)];
+    let seam = local.map(|(lat, lon)| (lat, (lon + 360.0).rem_euclid(360.0) - 180.0));
     let expected = ft::plane(&local);
     let actual = ft::plane(&seam);
     assert_eq!(ft::triangulate(&expected), ft::triangulate(&actual));
