@@ -617,7 +617,11 @@ def releases():
         if not m:
             continue
         with open(os.path.join(folder, name), encoding="utf-8") as fh:
-            en, _, ru = fh.read().partition("\n---\n")
+            text = fh.read()
+        if text.startswith("## Что нового\n") and "\n## What changed\n" in text:
+            ru, en = text.removeprefix("## Что нового\n").split("\n## What changed\n", 1)
+        else:
+            en, _, ru = text.partition("\n---\n")
         out.append((tuple(int(v) for v in m.groups()), en.strip(),
                     ru.strip()))
     out.sort(reverse=True)
@@ -639,8 +643,13 @@ def markdown(text):
     out = html.escape("\n".join(parts), quote=False)
     out = re.sub(r"&lt;(/?(?:p|ul|li))&gt;", r"<\1>", out)
     out = re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
-    return re.sub(r"(https://\S+?)([.,]?)(?=[\s<])",
-                  r'<a target="_blank" href="\1">\1</a>\2', out)
+    def link(match):
+        label, target, bare, punctuation = match.groups()
+        return '<a target="_blank" href="%s">%s</a>%s' % (
+            html.escape(html.unescape(target or bare), quote=True),
+            label or bare, punctuation or "")
+    return re.sub(r"\[([^\]\n]+)\]\((https://[^\s<>()]+)\)|"
+                  r"(https://[^\s<]+?)([.,]?)(?=[\s<]|$)", link, out)
 
 
 def page_news(img):
