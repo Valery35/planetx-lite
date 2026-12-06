@@ -428,6 +428,24 @@ pub fn has_alts(shape: &Shape) -> bool {
     shape.alts.as_ref().is_some_and(|a| !a.is_empty() && a.len() == shape.points.len())
 }
 
+/// Проекция пространственного контура для отсечения ушей. У вертикального
+/// разреза площадь на плане нулевая. Выбираем пару осей по наибольшей
+/// проекции вектора площади кольца, сохраняя исходные номера вершин.
+fn triangulate_3d(ring: &[(f64, f64)], heights: &[f64]) -> Vec<u32> {
+    let xy = plane(ring);
+    let points: Vec<_> = xy.iter().zip(heights).map(|(&(x, y), &z)| DVec3::new(x, y, z - heights[0])).collect();
+    let mut normal = DVec3::ZERO;
+    for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
+        normal += a.cross(*b);
+    }
+    let area = normal.abs();
+    if area.z >= area.x && area.z >= area.y {
+        return triangulate(&xy);
+    }
+    let projected: Vec<_> = points.iter().map(|p| if area.x >= area.y { (p.y, p.z) } else { (p.z, p.x) }).collect();
+    triangulate(&projected)
+}
+
 /// Контур объекта или None для точки без стойки и пустого объекта.
 pub fn geometry(shape: &Shape) -> Option<Geometry> {
     let raised = shape.extrude && uses_height(altitude_mode(shape));
@@ -442,10 +460,10 @@ pub fn geometry(shape: &Shape) -> Option<Geometry> {
         return None;
     }
     let closed = shape.kind == Kind::Polygon && shape.points.len() >= 3;
-    if has_alts(shape) {
+    if let Some(alts) = shape.alts.as_ref().filter(|_| has_alts(shape)) {
         // Прямые отрезки в пространстве, без сгущения по дуге.
         let ring = shape.points.clone();
-        let triangles = if closed && shape.fill.is_some() { triangulate(&plane(&ring)) } else { Vec::new() };
+        let triangles = if closed && shape.fill.is_some() { triangulate_3d(&ring, alts) } else { Vec::new() };
         let lines = segments(ring.len(), closed);
         return Some(Geometry { ring, lines, triangles, wall: Vec::new(), stem: false, alts: shape.alts.clone() });
     }

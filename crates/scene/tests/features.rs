@@ -310,3 +310,26 @@ fn old_records_keep_meaning() {
     assert_eq!(ft::altitude_mode(&raised), ft::RELATIVE);
     assert_eq!(ft::altitude_mode(&Shape::new(Kind::Point, vec![(0.0, 0.0)])), ft::CLAMP);
 }
+
+#[test]
+fn filled_vertical_section_uses_vertex_heights() {
+    // На плане контур вырождается в линию. Площадь в координатах разреза равна 11.
+    let xz = [(0., 0.), (4., 0.), (4., 3.), (2., 2.5), (0., 3.)];
+    for north in [false, true] {
+        let coords = xz.iter().map(|(x, _)| {
+            if north { (x * 0.00001, 0.) } else { (0., x * 0.00001) }
+        }).collect();
+        let mut shape = Shape::new(Kind::Polygon, coords);
+        shape.mode = ft::ABSOLUTE.into();
+        shape.alts = Some(xz.iter().map(|(_, z)| 10. + z).collect());
+        shape.fill = Some([40, 100, 160, 255]);
+        let geo = ft::geometry(&shape).unwrap();
+        assert_eq!(geo.triangles.len(), 9);
+        let mut area = 0.0_f64;
+        for t in geo.triangles.chunks_exact(3) {
+            let (a, b, c) = (xz[t[0] as usize], xz[t[1] as usize], xz[t[2] as usize]);
+            area += ((b.0-a.0)*(c.1-a.1) - (b.1-a.1)*(c.0-a.0)).abs() / 2.;
+        }
+        assert!((area-11.).abs() < 1e-10);
+    }
+}
