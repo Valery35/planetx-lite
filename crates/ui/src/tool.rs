@@ -687,7 +687,7 @@ impl Tool {
                     for (p, _) in &pixels {
                         mesh.colored_vertex(to_screen(*p), fill);
                     }
-                    for tri in features::triangulate(&figure.points).as_chunks::<3>().0 {
+                    for tri in features::triangulate(&features::plane(&figure.points)).as_chunks::<3>().0 {
                         mesh.add_triangle(tri[0], tri[1], tri[2]);
                     }
                     painter.add(egui::Shape::mesh(mesh));
@@ -828,5 +828,50 @@ mod solid_tests {
         // Земля ближе здания: луч упирается в неё.
         assert!(solid_hit(&targets, eye, DVec3::NEG_Z, Some(DVec3::new(0.0, 0.0, 50.0))).is_none());
         assert!(solid_hit(&targets, eye, DVec3::Z, Some(DVec3::ZERO)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod wrangel_test {
+    use super::*;
+    use globe_core::{DMat3, camera::Camera, ellipsoid::Ellipsoid, navigation::Pose};
+    use scene::kml::{Folder, Item};
+
+    #[test]
+    fn clicks_across_dateline_survive_my_places() {
+        let ctx = egui::Context::default();
+        let mut camera = Camera::new(Ellipsoid::wgs84(), DVec3::ZERO, DMat3::IDENTITY);
+        camera.width = 800;
+        camera.height = 600;
+        let nav = Navigator::new(camera, Pose::new(71.3, 180.0, 1150000.0, 0.0, 0.0));
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut tool = Tool::place(Mode::Polygon);
+        let ring = [(70.0, 176.0), (70.0, -176.0), (72.6, -176.0), (72.6, 176.0)];
+        let mut frame = |events| {
+            let raw = egui::RawInput { screen_rect: Some(rect), events, ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+                tool.input(&ctx, &response, rect, 1.0, &nav);
+            });
+            out.textures_delta.clear();
+        };
+        frame(Vec::new());
+        for pos in ring.iter().chain(ring.first()) {
+            let ([x, y], visible) = Tool::pixel(&nav, *pos);
+            assert!(visible);
+            let at = egui::pos2(x as f32, y as f32);
+            for pressed in [true, false] {
+                frame(vec![egui::Event::PointerMoved(at), egui::Event::PointerButton {
+                    pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+        }
+        assert!(tool.ruler.finished);
+        let mut root = Folder::new("Wrangel");
+        root.children.extend(tool.preview().map(Item::Place));
+        let back = crate::places::to_text(&root).ok().and_then(|s| crate::places::from_text(&s));
+        let place = back.as_ref().and_then(|f| f.children.first());
+        assert!(matches!(place, Some(Item::Place(p)) if p.kind == Kind::Polygon && p.points.len() == 4 &&
+            p.points.iter().zip(ring).all(|(p, q)| (p.0-q.0).abs()<0.001 && (p.1-q.1).abs()<0.001)));
     }
 }

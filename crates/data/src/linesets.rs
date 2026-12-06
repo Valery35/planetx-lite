@@ -136,7 +136,9 @@ pub fn draw(key: (u32, u32, u32), sets: &[&[Line]]) -> Option<Vec<u8>> {
     for lines in sets {
         for line in lines.iter() {
             let (ls, lw, ln, le) = line.bbox;
-            if ls > n + dlat || ln < s - dlat || lw > e + dlon || le < w - dlon {
+            // У кольца через шов обычная рамка пропускает полосу
+            // от последней вершины до 180° на больших увеличениях.
+            if ls > n + dlat || ln < s - dlat || (le - lw <= 180.0 && (lw > e + dlon || le < w - dlon)) {
                 continue;
             }
             let mut path = tiny_skia::PathBuilder::new();

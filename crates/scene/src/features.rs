@@ -567,7 +567,9 @@ pub fn plane(latlon: &[(f64, f64)]) -> Vec<(f64, f64)> {
     }
     let count = latlon.len() as f64;
     let lat0 = latlon.iter().map(|p| p.0).sum::<f64>() / count;
-    let lon0 = latlon.iter().map(|p| p.1).sum::<f64>() / count;
+    // Отсчитываем долготу от вершины кольца: среднее +176 и -176
+    // лежит в Гринвиче и разрывает локальный многоугольник.
+    let lon0 = latlon[0].1;
     let k = lat0.to_radians().cos();
     latlon
         .iter()
