@@ -24,12 +24,17 @@ on:
       - ".github/workflows/release.yml"
       - "packaging/**"
   workflow_dispatch:
+    inputs:
+      existing_tag:
+        description: "Проверить опубликованный релиз (например, v0.31.3)"
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.existing_tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -43,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      published: ${{ steps.existing.outputs.published }}
     steps:
       - uses: actions/checkout@v6
       - id: v
@@ -55,7 +61,24 @@ jobs:
           fi
           echo "version=$crate" >> "$GITHUB_OUTPUT"
 
+      - name: Проверка опубликованного выпуска
+        id: existing
+        if: github.ref_type == 'tag' || inputs.existing_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.existing_tag || github.ref_name }}
+          EXISTING_ONLY: ${{ inputs.existing_tag != '' }}
+        run: |
+          if bash packaging/check-release.sh "$TAG"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            if [[ "$rc" != 3 || "$EXISTING_ONLY" == true ]]; then exit "$rc"; fi
+          fi
+
   notices:
+    needs: version
+    if: needs.version.outputs.published != 'true'
     name: Лицензии зависимостей
     runs-on: ubuntu-latest
     steps:
@@ -208,6 +231,8 @@ jobs:
 
   publish:
     name: Выпуск
+    outputs:
+      created: ${{ steps.release.outputs.created }}
     needs: [version, build, web]
     runs-on: ubuntu-latest
     permissions:
@@ -227,20 +252,26 @@ jobs:
           name: release-${{ needs.version.outputs.version }}
           path: release-dist/*
       - name: Выпуск GitHub
+        id: release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-dist/* \
-            --repo "$GITHUB_REPOSITORY" \
+          if gh release create "$GITHUB_REF_NAME" release-dist/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "PlanetX Lite ${{ needs.version.outputs.version }}" \
-            --notes-file "packaging/notes/${{ needs.version.outputs.version }}.md"
+            --notes-file "packaging/notes/${{ needs.version.outputs.version }}.md"; then
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          else
+            # Another publisher may have finished while the packages were building.
+            bash packaging/check-release.sh "$GITHUB_REF_NAME"
+          fi
 
   # Сообщение автору в Telegram о выпуске, telegram-release.yml.
   telegram:
     name: Telegram
     needs: [publish]
-    if: github.ref_type == 'tag'
+    if: needs.publish.outputs.created == 'true'
     uses: ./.github/workflows/telegram-release.yml
     with:
       tag: ${{ github.ref_name }}
