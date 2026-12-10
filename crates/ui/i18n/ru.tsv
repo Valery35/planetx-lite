@@ -2737,3 +2737,12 @@ Some building tiles did not load.	Часть тайлов зданий не за
 Loading building tiles…	Загрузка тайлов зданий…
 Radio visibility…	Радиовидимость…
 Fresnel clearance with terrain and buildings.	Просвет зоны Френеля с учётом рельефа и зданий.
+Weather stations	Метеостанции
+Latest METAR and SPECI observations from aviation weather stations. Select a dot to see the UTC observation time and reported weather. Reopen the layer to reload the feed.	Последние сводки METAR и SPECI авиационных метеостанций. Щелчок по точке показывает время наблюдения UTC и погодные условия. Для обновления выключите слой и включите его снова.
+Temperature (°C)	Температура (°C)
+Dew point (°C)	Точка росы (°C)
+Wind (m/s)	Ветер (м/с)
+Gust (m/s)	Порыв ветра (м/с)
+Sea level pressure (hPa)	Давление на уровне моря (гПа)
+Altimeter setting (hPa)	Установка высотомера (гПа)
+Wind direction	Направление ветра

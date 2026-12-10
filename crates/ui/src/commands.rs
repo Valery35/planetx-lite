@@ -179,6 +179,7 @@ fn key_words(key: &str) -> &'static [&'static str] {
         "mtb" => &["горный велосипед", "маунтинбайк", "mtb", "mountain bike"],
         "slopes" => &["горные лыжи", "горнолыжные трассы", "лыжни", "лыжи", "ski slopes", "pistes"],
         "riding" => &["конные маршруты", "лошади", "riding", "horse"],
+        "metar" => &["метеостанции", "погода", "наблюдения", "metar", "speci", "weather stations"],
         "quakes" => &["землетрясения", "сейсмика", "очаги", "earthquakes"],
         "volcanoes" => &["вулканы", "вулкан", "извержения", "gvp", "volcanoes", "volcano"],
         "fires" => &["пожары", "огонь", "fires", "firms"],
