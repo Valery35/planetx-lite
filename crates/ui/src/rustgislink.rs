@@ -60,6 +60,8 @@ const RETRY_SECONDS: u64 = 2;
 const REPLY_SECONDS: u64 = 60;
 /// Строка ответа не длиннее, байт.
 const MAX_LINE: usize = 64 << 20;
+/// Maximum frame supported by the RustGIS process-plugin protocol, including its newline.
+const SESSION_LINE_BYTES: u64 = 256 << 20;
 /// Файл объектов слоя не больше, байт.
 const MAX_FILE: u64 = 512 << 20;
 /// Слой Lite в проект RustGIS не больше, байт текста GeoJSON: строка
@@ -534,7 +536,7 @@ enum Signal {
 /// Строка RustGIS в сессии: сигнал потоку связи и ответ RustGIS, если
 /// это команда. Строка считается враждебной: не JSON - пропуск.
 fn session_line(line: &str) -> (Option<Signal>, Option<serde_json::Value>) {
-    let Ok(serde_json::Value::Object(m)) = serde_json::from_str::<serde_json::Value>(line.trim_start_matches('\u{feff}').trim()) else {
+    let Ok(serde_json::Value::Object(mut m)) = serde_json::from_str::<serde_json::Value>(line.trim_start_matches('\u{feff}').trim()) else {
         return (None, None);
     };
     let id = m.get("id").cloned().unwrap_or(serde_json::Value::Null);
@@ -559,8 +561,8 @@ fn session_line(line: &str) -> (Option<Signal>, Option<serde_json::Value>) {
         let text = e.as_str().map_or_else(|| e.to_string(), str::to_string);
         return (Some(Signal::Reply { id, result: Err(text) }), None);
     }
-    match m.get("ok") {
-        Some(v) => (Some(Signal::Reply { id, result: Ok(v.clone()) }), None),
+    match m.remove("ok") {
+        Some(v) => (Some(Signal::Reply { id, result: Ok(v) }), None),
         None => (None, None),
     }
 }
@@ -575,12 +577,12 @@ fn write_line(out: &Mutex<Box<dyn Write + Send>>, msg: &serde_json::Value) -> Re
 fn listen(mut input: Box<dyn BufRead + Send>, out: &Mutex<Box<dyn Write + Send>>, signals: &Sender<Signal>) {
     loop {
         let mut line = String::new();
-        match std::io::Read::take(&mut input, MAX_LINE as u64).read_line(&mut line) {
-            Ok(0) | Err(_) => {
+        match std::io::Read::take(&mut input, SESSION_LINE_BYTES + 1).read_line(&mut line) {
+            Ok(n) if n > 0 && n as u64 <= SESSION_LINE_BYTES => {}
+            _ => {
                 let _ = signals.send(Signal::Gone);
                 return;
             }
-            Ok(_) => {}
         }
         let (signal, answer) = session_line(&line);
         if let Some(answer) = answer
@@ -691,7 +693,7 @@ impl Channel for Pipe {
     /// Родные координаты сохраняют форму прямых рёбер полярного слоя.
     fn features(&mut self, id: i64) -> Result<LayerData, String> {
         if let Ok(native) = self.call("host.features", serde_json::json!({"layer": id, "crs": "layer"}))
-            && let Ok(mut layers) = data::layers::read_geojson(&native.to_string(), "layer")
+            && let Ok(mut layers) = data::layers::read_geojson_value(&native, "layer")
             && let Some(layer) = layers.pop() {
             return Ok(layer);
         }
@@ -1717,6 +1719,16 @@ mod tests {
         assert_eq!(session_line(r#"{"ok":1}"#), (None, None));
         assert_eq!(session_line("loading tiles..."), (None, None));
         assert_eq!(session_line("[1,2]"), (None, None));
+    }
+
+    #[test]
+    fn session_reads_a_reply_larger_than_the_relay_limit() {
+        let mut frame = br#"{"id":"px1","ok":"#.to_vec();
+        frame.resize(MAX_LINE + 1, b' ');
+        frame.extend_from_slice(b"true}\n");
+        let (tx, rx) = std::sync::mpsc::channel();
+        listen(Box::new(std::io::Cursor::new(frame)), &Mutex::new(Box::new(std::io::sink())), &tx);
+        assert!(matches!(rx.try_recv(), Ok(Signal::Reply { id, result: Ok(v) }) if id == "px1" && v.as_bool() == Some(true)));
     }
 
     /// Ввод сессии из канала строк: закрытый канал - конец ввода.

@@ -200,3 +200,23 @@ fn projected_geojson_preserves_polar_edges_and_heights() -> Result<(), String> {
     assert!(item.parts[0].iter().all(|&(lat, lon)| (65.0..75.0).contains(&lat) && lon.abs() > 160.0));
     Ok(())
 }
+
+#[test]
+fn split_glacier_components_touching_the_dateline_are_both_shells() {
+    let west = vec![(68.46, 180.0), (68.35, 179.78), (68.26, 180.0)];
+    let east = vec![(68.28, -179.9), (68.24, -180.0), (68.48, -180.0), (68.4, -179.47)];
+    let result = data::layers::polygons(&[west, east]);
+    assert_eq!(result.len(), 2);
+    assert!(result.iter().all(|(_, holes)| holes.is_empty()));
+}
+
+#[test]
+fn host_geojson_accepts_roundoff_but_rejects_out_of_range_longitude() -> Result<(), String> {
+    for sign in [-1.0, 1.0] {
+        let point = |lon: f64| format!(r#"{{"type":"Point","coordinates":[{lon},68]}}"#);
+        let parsed = data::layers::read_geojson(&point(sign * 180.0000000001), "ice")?;
+        assert_eq!(parsed[0].items[0].parts[0], [(68.0, sign * 180.0)]);
+        assert!(data::layers::read_geojson(&point(sign * 180.1), "ice").is_err());
+    }
+    Ok(())
+}
