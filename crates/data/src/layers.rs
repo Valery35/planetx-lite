@@ -221,8 +221,20 @@ pub fn polygons(parts: &[Ring]) -> Vec<Polygon> {
     // Кольцо j - без скачка через шов 180° у долготы точки: кольца
     // у Чукотки в полярной проекции после пересчёта в градусы
     // прыгают с +179 на -179.
+    let continuous: Vec<_> = rings.iter().map(|r| crate::linesets::unwrap(r, r[0].1)).collect();
+    let bounds: Vec<_> = continuous.iter().map(|r| {
+        r.iter().fold((f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY),
+            |(s, n, w, e), &(lat, lon)| (s.min(lat), n.max(lat), w.min(lon), e.max(lon)))
+    }).collect();
     let within = |i: usize, j: usize| {
-        i != j && rings[i].first().is_some_and(|p| crate::site::inside(&[*p], &crate::linesets::unwrap(rings[j], p.1)).first().copied().unwrap_or(false))
+        let (s, n, w, e) = bounds[i];
+        let (south, north, west, east) = bounds[j];
+        let shift = (((west + east) - (w + e)) / 720.0).round() * 360.0;
+        if i == j || s < south || n > north || w + shift < west || e + shift > east {
+            return false;
+        }
+        let (lat, lon) = continuous[i][0];
+        crate::site::inside(&[(lat, lon + shift)], &continuous[j])[0]
     };
     let depth: Vec<usize> = (0..rings.len()).map(|i| (0..rings.len()).filter(|&j| within(i, j)).count()).collect();
     let mut out: Vec<(usize, Ring, Vec<Ring>)> = (0..rings.len()).filter(|&i| depth[i].is_multiple_of(2)).map(|i| (i, rings[i].clone(), Vec::new())).collect();
@@ -433,6 +445,11 @@ fn json_parts(g: &serde_json::Value, out: &mut RawParts, depth: usize) -> Option
 /// с испорченной геометрией пропускается.
 pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
     let root: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("GeoJSON: {e}"))?;
+    read_geojson_value(&root, name)
+}
+
+/// Decode a host response without serializing and parsing its coordinates again.
+pub fn read_geojson_value(root: &serde_json::Value, name: &str) -> Result<Vec<LayerData>, String> {
     let epsg = root.pointer("/crs/properties/name").and_then(|v| v.as_str()).and_then(|s| s.strip_prefix("EPSG:")).and_then(|s| s.parse::<u32>().ok()).unwrap_or(4326);
     let source = terrio_crs::SpatialRef::from_epsg(epsg).map_err(|e| e.to_string())?;
     let transform = if epsg == 4326 { None } else {
@@ -440,7 +457,7 @@ pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
     };
     let features: Vec<&serde_json::Value> = match root["type"].as_str() {
         Some("FeatureCollection") => root["features"].as_array().ok_or("GeoJSON: нет объектов")?.iter().collect(),
-        Some("Feature") => vec![&root],
+        Some("Feature") => vec![root],
         Some(_) => Vec::new(),
         None => return Err("GeoJSON: нет типа".into()),
     };
@@ -459,7 +476,7 @@ pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
     let (mut numeric, mut filled) = (vec![true; fields.len()], vec![false; fields.len()]);
     let mut items = Vec::with_capacity(features.len());
     let geometries: Vec<(&serde_json::Value, Option<&serde_json::Map<String, serde_json::Value>>)> =
-        if lone { vec![(&root, None)] } else { features.iter().map(|f| (&f["geometry"], f["properties"].as_object())).collect() };
+        if lone { vec![(root, None)] } else { features.iter().map(|f| (&f["geometry"], f["properties"].as_object())).collect() };
     for (geometry, props) in geometries {
         let mut raw = Vec::new();
         let shape = if geometry.is_null() {
@@ -486,9 +503,15 @@ pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
                 json_text(v)
             })
             .collect();
-        let raw = if let Some(t) = &transform {
+        let mut raw = if let Some(t) = &transform {
             convert_parts(raw, shape, !source.is_geographic(), |x, y| t.transform(x, y).ok()).ok_or("GeoJSON: ошибка пересчёта координат")?
         } else { raw };
+        // A GeoPackage split at 180 degrees can round the shared edge slightly past it.
+        for (lon, _, _) in raw.iter_mut().flatten() {
+            if (lon.abs() - 180.0).abs() <= 1e-9 {
+                *lon = 180.0_f64.copysign(*lon);
+            }
+        }
         let heights = raw.iter().map(|part| part.iter().map(|p| p.2).collect::<Option<Vec<f64>>>().unwrap_or_default()).collect();
         let parts: Vec<Vec<(f64, f64)>> = raw.into_iter().map(|part| part.into_iter().map(|(x, y, _)| (y, x)).collect()).collect();
         if parts.iter().flatten().any(|(lat, lon)| !in_degrees(*lon, *lat)) {
