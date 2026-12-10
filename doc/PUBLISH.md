@@ -90,6 +90,14 @@
 
 ## Журнал публикаций
 
+### PlanetX 1.47.0, PlanetX Lite 0.31.5 и RustPlanetX 0.7.4, 10 декабря 2026 года
+
+В стандартном каталоге появился слой «Метеостанции» со сводками METAR и SPECI. На каждой площадке опубликован общий анонс трёх выпусков.
+
+- Выпуски на GitHub: [PlanetX для QGIS](https://github.com/Valery35/planetx/releases/tag/v1.47.0), [PlanetX Lite](https://github.com/Valery35/planetx-lite/releases/tag/v0.31.5), [RustPlanetX](https://github.com/Valery35/rustplanetx/releases/tag/v0.7.4).
+- В [веб-версии Lite](https://valery35.github.io/planetx-lite/) проверена загрузка наблюдений. В Dropbox подтверждены семь пакетов Lite, файл SHA256SUMS и переносная сборка PlanetX-Lite.zip.
+- [Telegram](https://t.me/qgis_isolines/268), [ВК](https://vk.ru/wall-241229428_89), [X](https://x.com/Valery35/status/2131089028288229815), [Mastodon](https://en.osm.town/@Vaery35/117763368145943777), [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7536855292995833856/), [Facebook](https://www.facebook.com/valery35/posts/pfbid02akvtN7VoqQfzESY3XYs8w7AvBSmYuGrWsKAPvVjiYvTP8dYXSYmMVgjjfnph56Ual).
+
 ### PlanetX 1.46.1, PlanetX Lite 0.31.1 и RustPlanetX 0.7.1, 3 декабря 2026 года
 
 Исправление крыш без указанной формы. По одному общему анонсу на площадку.
