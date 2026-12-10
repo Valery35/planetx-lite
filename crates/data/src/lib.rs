@@ -141,6 +141,7 @@ pub mod plates;
 pub mod pmtiles;
 pub mod proj;
 pub mod rasterfile;
+pub mod metar;
 pub mod quakes;
 pub mod rasterclass;
 pub mod rastermaps;

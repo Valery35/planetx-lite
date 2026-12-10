@@ -143,7 +143,7 @@ fn dots_scale(layer: Layer) -> Option<Scale> {
             footer: "Dot - substation",
             lines: true,
         },
-        Layer::Plates | Layer::Cables | Layer::MagPoles | Layer::MagDecl | Layer::PlateMotion => return None,
+        Layer::Metar | Layer::Plates | Layer::Cables | Layer::MagPoles | Layer::MagDecl | Layer::PlateMotion => return None,
     })
 }
 

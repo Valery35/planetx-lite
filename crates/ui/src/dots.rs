@@ -36,6 +36,7 @@ use crate::identify::Feature;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Layer {
     Quakes,
+    Metar,
     Volcanoes,
     Fires,
     Faults,
@@ -74,10 +75,11 @@ const FIRES_TIP: &str = "Fire spots of the last 24 hours from VIIRS images of th
 const NEAR: usize = 20;
 
 impl Layer {
-    pub const ALL: [Layer; 14] = [Layer::Quakes, Layer::Volcanoes, Layer::Fires, Layer::Faults, Layer::Plates, Layer::Cables, Layer::Plants, Layer::Deposits, Layer::MagPoles, Layer::MagDecl, Layer::PlateMotion, Layer::Iscgem, Layer::OsmMines, Layer::InfraOsm];
+    pub const ALL: [Layer; 15] = [Layer::Metar, Layer::Quakes, Layer::Volcanoes, Layer::Fires, Layer::Faults, Layer::Plates, Layer::Cables, Layer::Plants, Layer::Deposits, Layer::MagPoles, Layer::MagDecl, Layer::PlateMotion, Layer::Iscgem, Layer::OsmMines, Layer::InfraOsm];
 
     pub fn key(self) -> &'static str {
         match self {
+            Layer::Metar => "metar",
             Layer::Quakes => "quakes",
             Layer::Volcanoes => "volcanoes",
             Layer::Fires => "fires",
@@ -102,12 +104,13 @@ impl Layer {
     /// Строки каталога после карт, порядок `LAYERS` витрины модуля.
     /// Пожары - карта витрины группы «Планета огня», они стоят перед
     /// темами огня отдельно.
-    pub const CATALOG: [Layer; 13] = [Layer::Quakes, Layer::Iscgem, Layer::Plates, Layer::Faults, Layer::PlateMotion, Layer::Volcanoes, Layer::MagPoles, Layer::MagDecl, Layer::Deposits, Layer::OsmMines, Layer::Plants, Layer::InfraOsm, Layer::Cables];
+    pub const CATALOG: [Layer; 14] = [Layer::Metar, Layer::Quakes, Layer::Iscgem, Layer::Plates, Layer::Faults, Layer::PlateMotion, Layer::Volcanoes, Layer::MagPoles, Layer::MagDecl, Layer::Deposits, Layer::OsmMines, Layer::Plants, Layer::InfraOsm, Layer::Cables];
 
     /// Раздел каталога «Добавить данные».
     pub fn category(self) -> crate::layers::Category {
         use crate::layers::Category;
         match self {
+            Layer::Metar => Category::Weather,
             Layer::Fires => Category::Fire,
             Layer::Cables | Layer::Plants | Layer::InfraOsm => Category::Infra,
             _ => Category::Depths,
@@ -119,6 +122,7 @@ impl Layer {
         use crate::thumbs::Recipe;
         let ramp = |c: Vec<[u8; 3]>| Some(Recipe::Ramp(c));
         match self {
+            Layer::Metar => ramp(vec![data::metar::COLOR]),
             Layer::Fires => ramp(data::fires::FRP_STOPS.iter().map(|s| s.1).collect()),
             Layer::Quakes | Layer::Iscgem => ramp(data::quakes::DEPTH_STOPS.iter().map(|s| s.1).collect()),
             Layer::Deposits | Layer::OsmMines => ramp(data::deposits::GROUPS.iter().map(|g| g.2).collect()),
@@ -148,6 +152,10 @@ impl Layer {
         match self {
             Layer::Iscgem | Layer::OsmMines | Layer::InfraOsm => &[],
             Layer::Quakes => &[quakes::FEED],
+            #[cfg(not(target_arch = "wasm32"))]
+            Layer::Metar => &[data::metar::URL],
+            #[cfg(target_arch = "wasm32")]
+            Layer::Metar => &[data::metar::WEB_URL],
             // У страницы - копии planetx-live: у служб нет CORS.
             #[cfg(not(target_arch = "wasm32"))]
             Layer::Volcanoes => &[volcanoes::URL],
@@ -181,6 +189,7 @@ impl Layer {
 
     pub fn attribution(self) -> (&'static str, &'static str) {
         match self {
+            Layer::Metar => data::metar::CREDIT,
             Layer::Quakes => quakes::ATTRIBUTION,
             Layer::Volcanoes => volcanoes::ATTRIBUTION,
             Layer::Fires => fires::ATTRIBUTION,
@@ -207,6 +216,7 @@ impl Layer {
             Layer::Volcanoes => {
                 "About 1200 volcanoes that erupted in the last 12 thousand years after the Global Volcanism Program list of the Smithsonian Institution. The colour is the time of the last eruption, the size is the volcano height. A click on a dot shows the volcano type, the year of the last eruption, the tectonic setting and the volcano page on the GVP site. The first switch-on downloads about 2 MB."
             }
+            Layer::Metar => "Latest METAR and SPECI observations from aviation weather stations. Select a dot to see the UTC observation time and reported weather. Reopen the layer to reload the feed.",
             Layer::Fires => FIRES_TIP,
             Layer::Faults => {
                 "About 13.7 thousand active faults of the world from the GEM Global Active Faults database compiled from regional catalogues. The colour shows the kind of slip. It is a normal fault, a reverse fault or thrust, a strike-slip fault, a spreading ridge and a fold. A click on a line shows the name, the kind of slip, the slip rate in mm/yr, the dip and the source catalogue. The first switch-on downloads about 11 MB."
@@ -241,6 +251,7 @@ impl Layer {
     /// Источник второй строкой каталога, `SOURCES` модуля.
     pub fn source(self) -> &'static str {
         match self {
+            Layer::Metar => "NOAA Aviation Weather Center",
             Layer::Quakes => "USGS",
             Layer::Volcanoes => "Smithsonian GVP",
             Layer::Fires => "NASA FIRMS, 24 hours",
@@ -260,6 +271,7 @@ impl Layer {
     /// Название строки и группы окна «Объекты».
     pub fn name(self) -> &'static str {
         match self {
+            Layer::Metar => "Weather stations",
             Layer::Quakes => "Earthquakes",
             Layer::Volcanoes => "Volcanoes",
             Layer::Fires => "Fires",
@@ -345,6 +357,7 @@ fn short(v: f64) -> String {
 /// Данные слоя.
 pub enum Data {
     Quakes(Vec<Quake>),
+    Metar(Vec<data::metar::Station>),
     Volcanoes(Vec<Volcano>),
     Fires(Vec<Fire>),
     Faults(Vec<Fault>, Arc<Vec<Line>>),
@@ -444,6 +457,7 @@ impl Data {
     fn parse(layer: Layer, all: &[Vec<u8>]) -> Parsed {
         let bytes: &[u8] = all.first().map_or(&[], |b| b.as_slice());
         Ok(match layer {
+            Layer::Metar => Data::Metar(data::metar::parse(bytes)?),
             Layer::Quakes => Data::Quakes(quakes::parse(bytes)),
             Layer::Volcanoes => Data::Volcanoes(volcanoes::parse(bytes)?),
             Layer::Fires => Data::Fires(fires::parse(&String::from_utf8_lossy(bytes))),
@@ -488,6 +502,10 @@ impl Data {
 
     fn dots(&self) -> Vec<Dot> {
         match self {
+            Data::Metar(stations) => stations.iter().map(|s| Dot {
+                lat: s.lat, lon: s.lon, color: data::metar::COLOR, size: 6.0,
+                time: scene::when::parse(&s.utc),
+            }).collect(),
             Data::Quakes(q) => q.iter().map(|e| Dot { lat: e.lat, lon: e.lon, color: quakes::depth_color(e.depth), size: quakes::size(e.mag) as f32, time: e.time }).collect(),
             Data::Volcanoes(v) => v
                 .iter()
@@ -522,6 +540,22 @@ impl Data {
                     values.push(row("USGS page", e.url.clone()));
                 }
                 (if e.place.is_empty() { format!("M {:.1}", e.mag) } else { e.place.clone() }, values)
+            }
+            Data::Metar(stations) => {
+                let s = stations.get(n)?;
+                let mut values = vec![row("Time, UTC", s.utc.clone())];
+                for (key, value) in [("Temperature (°C)", s.temp), ("Dew point (°C)", s.dew),
+                    ("Wind (m/s)", s.wind), ("Gust (m/s)", s.gust),
+                    ("Sea level pressure (hPa)", s.pressure), ("Altimeter setting (hPa)", s.altimeter)] {
+                    if let Some(v) = value {
+                        values.push(row(key, format!("{v:.1}")));
+                    }
+                }
+                if !s.direction.is_empty() {
+                    values.push(row("Wind direction", s.direction.clone()));
+                }
+                values.push(row("METAR/SPECI", s.report.clone()));
+                (s.id.clone(), values)
             }
             Data::Volcanoes(v) => {
                 let e = v.get(n)?;
