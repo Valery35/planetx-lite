@@ -90,6 +90,13 @@
 
 ## Журнал публикаций
 
+### PlanetX для QGIS 1.47.1 — 12 декабря 2026 года
+
+Исправлен экспорт метеостанций в GeoPackage для вида, пересекающего 180-й меридиан. [PR № 12](https://github.com/Valery35/planetx/pull/12) слит в main. Проверки CI прошли для PR, основной ветки и тега v1.47.1.
+
+- [Выпуск GitHub](https://github.com/Valery35/planetx/releases/tag/v1.47.1) и [одобренная версия в каталоге QGIS](https://plugins.qgis.org/plugins/planetx/version/1.47.1/). SHA-256 обоих ZIP совпадает: `1b7aa0c0a8b8b1be1862c529c4eaaf459999f3de808f52ac1a0f517fa724987c`.
+- В QGIS 4.2.3 проверена установленная версия 1.47.1. При повторном открытии GeoPackage рамка через 180° содержала только PADK и PASY (2), обычная — только EGLL и EHAM (2), пустая — 0. Коды станций, значения поля `metar` и счётчики совпали с ожидаемыми.
+
 ### 11 декабря 2026 года
 
 - [Reddit, r/QGIS](https://www.reddit.com/r/QGIS/comments/1yig4le/airport_weather_observations_in_qgis_export_the/) — метеостанции в PlanetX для QGIS и экспорт видимых станций с атрибутами в GeoPackage.
