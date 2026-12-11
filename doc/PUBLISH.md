@@ -90,6 +90,11 @@
 
 ## Журнал публикаций
 
+### 11 декабря 2026 года
+
+- [Reddit, r/QGIS](https://www.reddit.com/r/QGIS/comments/1yig4le/airport_weather_observations_in_qgis_export_the/) — метеостанции в PlanetX для QGIS и экспорт видимых станций с атрибутами в GeoPackage.
+- [Mastodon, en.osm.town](https://en.osm.town/@Vaery35/117768715270126778) — обзор PlanetX Lite: открытие своего GeoPackage на трёхмерном глобусе в браузере и настольные сборки.
+
 ### PlanetX 1.47.0, PlanetX Lite 0.31.5 и RustPlanetX 0.7.4, 10 декабря 2026 года
 
 В стандартном каталоге появился слой «Метеостанции» со сводками METAR и SPECI. На каждой площадке опубликован общий анонс трёх выпусков.
