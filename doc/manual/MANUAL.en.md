@@ -317,6 +317,12 @@ The rows of the catalog section Archive and survey open their windows:
 satellite images, terrain changes, recognition, lidar, OpenAerialMap,
 Rumsey maps and Eto Mesto.
 
+In the browser or desktop app, right-click the globe and open site
+analysis. Choose Changes of the terrain to compare two years from
+2017 to 2025. For classification, open Recognition, choose Own samples
+and select AlphaEarth as the source. Start with a small area.
+One block for one year downloads about 40–50 MB.
+
 The Esri Wayback archive - the row Esri Wayback or the globe menu item
 Wayback imagery archive…. Program only.
 

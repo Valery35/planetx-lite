@@ -161,9 +161,20 @@ pub fn dequantize(v: i8) -> f32 {
 /// Адрес файла года: name - «образ:строка:столбец» указателя, строка
 /// и столбец в долях 8192 пикселей образа Earth Engine.
 pub fn file_url(year: i32, zone: &str, name: &str) -> Option<String> {
+    file_url_for(year, zone, name, cfg!(target_arch = "wasm32"))
+}
+
+// The public XML endpoint lacks CORS. JSON API media downloads support
+// browser Range requests and require the entire object name as one segment.
+fn file_url_for(year: i32, zone: &str, name: &str, web: bool) -> Option<String> {
     let mut parts = name.split(':');
     let (image, row, col) = (parts.next()?, parts.next()?.parse::<u64>().ok()?, parts.next()?.parse::<u64>().ok()?);
-    Some(format!("{BASE}{year}/{zone}/{image}-{:010}-{:010}.tiff", row * u64::from(FILE_SIDE), col * u64::from(FILE_SIDE)))
+    let file = format!("{image}-{:010}-{:010}.tiff", row * u64::from(FILE_SIDE), col * u64::from(FILE_SIDE));
+    if web {
+        Some(format!("https://storage.googleapis.com/download/storage/v1/b/alphaearth_foundations/o/satellite_embedding%2Fv1%2Fannual%2F{year}%2F{zone}%2F{file}?alt=media"))
+    } else {
+        Some(format!("{BASE}{year}/{zone}/{file}"))
+    }
 }
 
 /// Адрес указателя зоны.
@@ -565,4 +576,14 @@ pub fn classify(grid: &[i8], depth: usize, samples: &[Vec<i8>], labels: &[i32], 
             Some((*classes.get(i)?, best))
         })
         .collect()
+}
+
+#[test]
+fn web_and_native_use_the_same_object() {
+    let key = "xq8xtfpfmx2jpdyc0:0:1";
+    let file = "2017/40N/xq8xtfpfmx2jpdyc0-0000000000-0000008192.tiff";
+    assert_eq!(file_url_for(2017, "40N", key, false), Some(format!("{BASE}{file}")));
+    let object = format!("satellite_embedding/v1/annual/{file}").replace('/', "%2F");
+    assert_eq!(file_url_for(2017, "40N", key, true),
+        Some(format!("https://storage.googleapis.com/download/storage/v1/b/alphaearth_foundations/o/{object}?alt=media")));
 }

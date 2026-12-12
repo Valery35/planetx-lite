@@ -948,8 +948,6 @@ impl ClassCalc {
     }
 
     pub fn new(lat: f64, lon: f64, place: String, rasters: Vec<Raster>, lang: Lang) -> Self {
-        // Файлы AlphaEarth странице недоступны, источник - только растр.
-        let source = if cfg!(target_arch = "wasm32") { rasters.first().map(|r| r.0.clone()) } else { None };
         let mut calc = Self {
             open: true,
             place,
@@ -967,7 +965,7 @@ impl ClassCalc {
             saved: None,
             indexes: Indexes::default(),
             rasters,
-            source,
+            source: None,
             own_job: None,
             own_grid: None,
             label: String::new(),
@@ -2715,7 +2713,7 @@ impl ClassCalc {
                         }
                         // У эмбеддингов AlphaEarth цвета нет, трассировке
                         // они не годятся, `TraceSource` модуля.
-                        if !cfg!(target_arch = "wasm32") && !tracing_mode {
+                        if !tracing_mode {
                             ui.selectable_value(&mut self.source, None, "AlphaEarth");
                         }
                         // Подложка глобуса - то, что на виде, `_earth_source`
@@ -3249,9 +3247,7 @@ fn source_row(ui: &mut egui::Ui, lang: Lang, rasters: &[Raster], current: Option
             for (name, _) in rasters {
                 pick(ui, Some(name), name);
             }
-            if !cfg!(target_arch = "wasm32") {
-                pick(ui, None, "AlphaEarth");
-            }
+            pick(ui, None, "AlphaEarth");
         })
         .response
         .on_hover_text(tr(lang, "What the cells are divided by. Sentinel-2 images of the area - the window picks and loads the summer image and the image with snow itself. The globe basemap, a raster opened in the program or AlphaEarth vectors - as in the former «Classification» window."));

@@ -841,7 +841,7 @@ impl Tool {
 
     /// Окна, которых нет у страницы, как пунктов меню на глобусе.
     fn desktop_only(self) -> bool {
-        cfg!(target_arch = "wasm32") && matches!(self, Tool::Changes | Tool::Oam | Tool::Rumsey | Tool::Etomesto)
+        cfg!(target_arch = "wasm32") && matches!(self, Tool::Oam | Tool::Rumsey | Tool::Etomesto)
     }
 }
 

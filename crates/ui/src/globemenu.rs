@@ -273,17 +273,11 @@ impl GlobeMenu {
                                         }
                                         item(ui, "Insolation…", "Hours of direct sun per day around the point.", Choice::Insolation);
                                         item(ui, "Shadows…", "Where it is shadow and where sun at the moment of the time slider - by the terrain, the shadows follow the slider.", Choice::Shadows);
-                                        // Хранилища файлов AlphaEarth и LP DAAC не отдают
-                                        // заголовков CORS (AlphaEarth проверено 30 октября
-                                        // 2026 года), у страницы этих пунктов нет. Классы
-                                        // по подложке глобуса и открытому растру у неё есть.
                                         // Одно окно «Распознавание» вместо «Классификации»,
                                         // «Выделения объектов», «Трассировки» и «Похожих
                                         // областей», модуль 1.40: они - задачи окна.
                                         item(ui, "Recognition…", "Classes of the area in one window: own samples, image colours, similar to a sample, forests, fields, water, overgrown fields. The source - Sentinel-2 images of the area, the globe basemap, an opened raster or AlphaEarth.", Choice::Recognize);
-                                        if !cfg!(target_arch = "wasm32") {
-                                            item(ui, "Changes of the terrain…", "Where the terrain changed between two years 2017-2025 - by AlphaEarth embeddings, a 10 m cell.", Choice::Changes);
-                                        }
+                                        item(ui, "Changes of the terrain…", "Where the terrain changed between two years 2017-2025 - by AlphaEarth embeddings, a 10 m cell.", Choice::Changes);
                                         item(ui, "JAXA data…", "JAXA Earth monthly sets over the area - land and sea temperature, NDVI, chlorophyll, precipitation, soil moisture, aerosol: the series by months, month rasters and the trend map.", Choice::Jaxa);
                                         item(ui, "Minerals by spectrum…","Spectrum of a pixel of a multi-band raster and the nearest references of the USGS library, classes of the area by the angle between spectra.", Choice::Spectral);
                                         if !cfg!(target_arch = "wasm32") {
