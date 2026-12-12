@@ -90,6 +90,15 @@
 
 ## Журнал публикаций
 
+### PlanetX 1.48.0, PlanetX Lite 0.32.1 и RustPlanetX 0.8.1, 12 декабря 2026 года
+
+В настольных версиях появились высота растительности и объёмные кроны CHMv2. В «Деревьях в 3D» можно задать радиус (по умолчанию 150 м), прямоугольник или многоугольник, настроить форму крон и просвет под ними. Кроны можно учитывать в видимости, тенях и инсоляции. Радиорежим включается в «Видимости». Добавлены панорамы Google, Яндекса и Mapillary.
+
+- [PlanetX для QGIS](https://github.com/Valery35/planetx/releases/tag/v1.48.0) опубликован на GitHub. Загрузка в каталог QGIS пока не подтверждена.
+- [PlanetX Lite](https://github.com/Valery35/planetx-lite/releases/tag/v0.32.1) и [веб-версия](https://valery35.github.io/planetx-lite/). В браузере CHMv2 недоступен. Семь пакетов сверены с SHA256SUMS. Замечания Clippy к тестам тега устранены в 5b57337, [полная проверка](https://github.com/Valery35/planetx-lite/actions/runs/48994221421) прошла.
+- [RustPlanetX](https://github.com/Valery35/rustplanetx/releases/tag/v0.8.1) и [заявка №133 в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/133). Исполняемые файлы в общем пакете совпадают с тремя платформенными сборками.
+- Telegram [PlanetX для QGIS](https://t.me/qgis_isolines/269) и [Lite и RustPlanetX](https://t.me/qgis_isolines/270).
+
 ### PlanetX для QGIS 1.47.1 — 12 декабря 2026 года
 
 Исправлен экспорт метеостанций в GeoPackage для вида, пересекающего 180-й меридиан. [PR № 12](https://github.com/Valery35/planetx/pull/12) слит в main. Проверки CI прошли для PR, основной ветки и тега v1.47.1.
