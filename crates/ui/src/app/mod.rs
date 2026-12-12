@@ -4221,6 +4221,9 @@ impl eframe::App for LiteApp {
             }
             if !busy && !flying {
                 self.input.handle(&ctx, rect, globe_response.layer_id, &mut self.nav, now, ppp);
+            } else if ctx.input(|i| i.pointer.any_released()) {
+                // Щелчок по образцу забирает отпускание, но нажатие уже видел глобус.
+                self.input.release(&mut self.nav, now);
             }
             // Точка под курсором - вторая строка состояния, как у модуля.
             let heights_at = self.true_heights();

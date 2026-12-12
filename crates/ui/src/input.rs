@@ -67,6 +67,16 @@ pub fn fly(nav: &mut Navigator, end: Pose, now: f64) {
 }
 
 impl Input {
+    // Кадр отпускания кнопки может забрать инструмент анализа.
+    pub(crate) fn release(&mut self, nav: &mut Navigator, now: f64) -> bool {
+        self.last = None;
+        if self.mode.take().is_none() {
+            return false;
+        }
+        nav.release(now);
+        true
+    }
+
     /// Разобрать ввод кадра. rect - место глобуса в окне, layer - слой
     /// глобуса, ppp - пикселей кадра глобуса на логический пиксель. true -
     /// вид изменился.
@@ -108,11 +118,7 @@ impl Input {
                     changed |= self.press(nav, *button, mods, px, py, now);
                 }
                 egui::Event::PointerButton { pressed: false, .. } => {
-                    if self.mode.take().is_some() {
-                        nav.release(now);
-                        changed = true;
-                    }
-                    self.last = None;
+                    changed |= self.release(nav, now);
                 }
                 egui::Event::PointerMoved(pos) => {
                     let (px, py) = to_px(*pos);
@@ -286,6 +292,20 @@ mod tests {
             egui::Event::PointerMoved(at),
             egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
         ]
+    }
+
+    #[test]
+    fn sample_click_releases_globe_before_next_move() {
+        let ctx = egui::Context::default();
+        let mut nav = Navigator::new(Camera::new(Ellipsoid::wgs84(), DVec3::ZERO, DMat3::IDENTITY), Pose::new(58.0, 56.0, 3.0e6, 0.0, 0.0));
+        let mut input = Input::default();
+        frame(&ctx, &mut input, &mut nav, Vec::new());
+        frame(&ctx, &mut input, &mut nav, press(egui::pos2(600.0, 450.0)));
+        let center = (nav.pose.lat, nav.pose.lon);
+        assert!(input.release(&mut nav, 1.0));
+        frame(&ctx, &mut input, &mut nav, vec![egui::Event::PointerMoved(egui::pos2(410.0, 330.0))]);
+        assert_eq!((nav.pose.lat, nav.pose.lon), center);
+        assert!(input.mode.is_none() && input.last.is_none());
     }
 
     #[test]
