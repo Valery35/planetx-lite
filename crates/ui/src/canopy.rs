@@ -279,7 +279,7 @@ fn color(h: u8) -> [u8; 4] {
 fn picture(v: &[u8]) -> Vec<u8> {
     let palette: Vec<_> = (0..=255).map(color).collect();
     let mut out = Vec::with_capacity(256 * 256 * 4);
-    for pair in v.chunks_exact(1024) {
+    for pair in v.as_chunks::<1024>().0 {
         for i in (0..512).step_by(2) {
             let h = pair[i]
                 .max(pair[i + 1])
@@ -546,10 +546,12 @@ fn mesh(
         }
         if let Some(r) = ring {
             let mask = data::site::inside(&points, r);
-            let mut selected = mask.iter();
-            points.retain(|_| *selected.next().unwrap());
-            let mut selected = mask.iter();
-            sizes.retain(|_| *selected.next().unwrap());
+            (points, sizes) = points
+                .into_iter()
+                .zip(sizes)
+                .zip(mask)
+                .filter_map(|(tree, inside)| inside.then_some(tree))
+                .unzip();
         }
         if points.is_empty() {
             return None;
@@ -601,8 +603,7 @@ fn mesh(
                     grid[((y + 1) * 130 + x + 1) as usize] = (0..4)
                         .flat_map(|j| raw[at + j * 512..at + j * 512 + 4].iter())
                         .copied()
-                        .max()
-                        .unwrap();
+                        .max()?;
                 }
             }
         }
