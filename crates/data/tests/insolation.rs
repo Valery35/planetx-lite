@@ -224,3 +224,18 @@ fn ring_limits_hours_and_raster() {
     let middle = hours[(result.n / 2) * result.n + result.n / 2];
     assert!(middle > 10.0, "{middle}");
 }
+
+#[test]
+fn sun_gap() {
+    let terrain = vec![0.; ins::GRID*ins::GRID];
+    let n=ins::layout(100.).2;
+    let lit=vec![true; n*n];
+    let trees=|points:&[(f64,f64)]|points.iter().map(|p|if p.0>0. && p.0<0.0002 {15.} else {0.}).collect();
+    let model=|low| ins::CrownShade::new(0.,0.,100.,&terrain,&trees,low).unwrap();
+    let k=n/2*n+n/2;
+    assert!(model(0.).shade([0.,1.,0.1],&lit)[k]);
+    assert!(!model(6.).shade([0.,1.,0.1],&lit)[k]);
+    assert!(model(6.).shade([0.,0.,1.],&lit)[k]);
+    assert!(!model(20.).shade([0.,0.,1.],&lit)[k]);
+    assert!(!model(0.).shade([0.,0.,-1.],&lit)[k]);
+}

@@ -156,6 +156,11 @@ pub struct Calc {
     moment: f64,
 }
 
+fn sun_note(lang: Lang, h: f64) -> String {
+    format!("{} · CHMv2 · WRI / Meta · CC BY 4.0",
+        trf(lang, "Crowns within 150 m of each node are opaque above {h} m.", &[("h", &h.to_string())]))
+}
+
 impl Calc {
     pub fn new(kind: Kind, lat: f64, lon: f64, place: String, now_unix: f64) -> Self {
         let today = civil_from_days((now_unix / insolation::DAY).floor() as i64);
@@ -211,6 +216,9 @@ impl Calc {
         } else {
             trf(lang, "Sun on {share} of the area, the sun is {elevation}° above the horizon. The grid step is {step} m.", &[("share", &format!("{:.0}%", 100.0 * result.share())), ("elevation", &format!("{:.1}", result.elevation)), ("step", &format!("{:.0}", h.cell))])
         };
+        if let Some(c) = &h.crowns {
+            self.status.push_str(&format!(" {} {}", tr(lang, "Purple indicates crown shadows."), sun_note(lang, c.clearance)));
+        }
         self.layer = Some(Layer::Shadows(Arc::new(result)));
         self.changed = true;
     }
@@ -275,8 +283,9 @@ impl Calc {
         } else {
             (Vec::new(), None)
         };
-        let trees = if frequency.is_some() && self.trees {
-            let Some(area) = crate::canopy::area(lat, lon, radius_m) else {
+        let trees = if self.trees && crate::canopy::available() {
+            let buffer = if self.kind==Kind::Viewshed {0.} else {insolation::TREE_REACH+3.};
+            let Some(area) = crate::canopy::area(lat, lon, radius_m + buffer) else {
                 self.status = tr(lang, "Reduce the CHMv2 radius. Limit 100 blocks up to 85° latitude.").into();
                 return;
             };
@@ -355,13 +364,18 @@ impl Calc {
                     .iter()
                     .map(|v| match *v {
                         shadows::SUN => shadows::SUN_RGBA,
+                        shadows::CROWN => shadows::CROWN_RGBA,
                         shadows::SHADE => shadows::SHADE_RGBA,
                         _ => [0; 4],
                     })
                     .collect();
                 let tiff = data::geotiff::write_byte(&grid, &values).unwrap_or_default();
                 let name = trf(lang, "Shadows {moment} UTC", &[("moment", &moment_text(s.moment))]);
-                let look = analysis::Look::Classes(vec![(f64::from(shadows::SHADE), shadows::SHADE_RGBA, tr(lang, "Shade").to_string()), (f64::from(shadows::SUN), shadows::SUN_RGBA, tr(lang, "Sun").to_string())]);
+                let mut classes = vec![(f64::from(shadows::SHADE), shadows::SHADE_RGBA, tr(lang, "Shade").to_string()), (f64::from(shadows::SUN), shadows::SUN_RGBA, tr(lang, "Sun").to_string())];
+                if s.shade.is_some() {
+                    classes.push((f64::from(shadows::CROWN), shadows::CROWN_RGBA, tr(lang, "Crown shadow").to_string()));
+                }
+                let look = analysis::Look::Classes(classes);
                 (tr(lang, "Shadows"), s.horizon.ring.clone().unwrap_or_default(), ResultLayer { name, grid, rgba, tiff, stem: "shadows".into(), summary: String::new(), look: Some((look, 1.0)) })
             }
         };
@@ -386,7 +400,11 @@ impl Calc {
         };
         let started = web_time::Instant::now();
         if let Some((tiles, keys, _)) = &mut job.trees {
+            let loading = tiles.blocks.len() != keys.len();
             tiles.load(keys, request);
+            if loading && tiles.blocks.len() == keys.len() {
+                job.started = now;
+            }
             if tiles.busy() && now - job.started < 90. {
                 self.status = format!("CHMv2  {} / {}", tiles.blocks.len(), keys.len());
                 return Vec::new();
@@ -414,16 +432,16 @@ impl Calc {
                     Kind::Viewshed => {
                         let params = viewshed::Params { observer: job.a, target: job.b, ..viewshed::Params::default() };
                         let cell = job.radius_m / viewshed::STEPS as f64;
+                        let sample = |points: &[(f64, f64)]| points.iter().map(|&(y,x)| {
+                            job.trees.as_ref().and_then(|(tiles,_,_)| tiles.under(y,x)).map_or(f64::NAN, |(h,_)| f64::from(h))
+                        }).collect();
+                        let canopy = job.trees.as_ref().map(|(_,_,low)| (&sample as viewshed::Heights, *low));
                         let result = if let Some(mhz) = job.frequency {
                             let tops = |points: &[(f64, f64)]| job.roofs.as_ref().map_or_else(
                                 || vec![0.0; points.len()], |r| r.heights(points));
-                            let sample = |points: &[(f64, f64)]| points.iter().map(|&(y,x)| {
-                                job.trees.as_ref().and_then(|(tiles,_,_)| tiles.under(y,x)).map_or(f64::NAN, |(h,_)| f64::from(h))
-                            }).collect();
-                            let canopy = job.trees.as_ref().map(|(_,_,low)| (&sample as viewshed::Heights, *low));
                             viewshed::radio_with_canopy(job.lat, job.lon, job.radius_m, heights, Some(&tops), &params, mhz, canopy)
                         } else {
-                            viewshed::compute(job.lat, job.lon, job.radius_m, cell, heights, &params)
+                            viewshed::optical(job.lat, job.lon, job.radius_m, cell, heights, &params, canopy)
                         };
                         let base = job.trees.as_ref().map(|(_,_,h)| *h);
                         let incomplete_buildings = !job.building_keys.is_empty();
@@ -432,7 +450,7 @@ impl Calc {
                         match result {
                             Some(r) => {
                                 let share = format!("{:.0}%", 100.0 * r.share());
-                                let step = format!("{:.0}", r.step);
+                                let step = format!("{:.1}", r.step);
                                 self.status = trf(lang, "{share} of the circle area is visible. The computation step is {step} m.", &[("share", &share), ("step", &step)]);
                                 if missing {
                                     self.status = format!("{} {}", self.status, tr(lang, "Not all heights are loaded, the computation used less detailed ones."));
@@ -443,6 +461,14 @@ impl Calc {
                                 }
                                 if let Some(h) = base {
                                     self.status.push_str(&format!(" {} {h} m · CHMv2 · WRI / Meta · CC BY 4.0", tr(lang, "Purple: possible overlap above the assumed crown base.")));
+                                }
+                                if let Some(mask) = &r.crowns {
+                                    let seen: f64 = r.visible.iter().zip(mask).enumerate()
+                                        .filter(|(_, (visible, blocked))| **visible && !**blocked)
+                                        .map(|(i, _)| (1 + i % r.steps) as f64).sum();
+                                    let share = 200.0 * seen / (r.steps * (r.steps + 1) * r.rays) as f64;
+                                    self.status.push(' ');
+                                    self.status.push_str(&trf(lang, "Visible without crown overlap: {share}.", &[("share", &format!("{share:.1}%"))]));
                                 }
                                 if incomplete_buildings {
                                     self.status.push(' ');
@@ -486,7 +512,19 @@ impl Calc {
                     _ => insolation::Work::new(job.lat, job.lon, job.radius_m, got, job.a, job.b, insolation::EARTH_RADIUS),
                 };
                 match work {
-                    Some(w) => job.stage = Stage::Work(Box::new(w)),
+                    Some(mut w) => {
+                        if let Some((tiles, _, low)) = &job.trees {
+                            let sample = |points: &[(f64, f64)]| points.iter().map(|&(y,x)|
+                                tiles.under(y,x).map_or(f64::NAN, |(h,_)| f64::from(h))).collect();
+                            w.crowns = insolation::CrownShade::new(job.lat, job.lon, job.radius_m, got, &sample, *low);
+                            if w.crowns.is_none() {
+                                self.job = None;
+                                self.status = tr(lang, "Incomplete CHMv2 coverage. Calculation stopped.").into();
+                                return Vec::new();
+                            }
+                        }
+                        job.stage = Stage::Work(Box::new(w));
+                    }
                     None => {
                         self.job = None;
                         self.status = tr(lang, "This body has no heights.").to_string();
@@ -512,6 +550,7 @@ impl Calc {
                 }
                 let missing = job.missing;
                 let ring = job.ring.take();
+                let clearance = work.crowns.as_ref().map(|c| c.clearance);
                 if self.kind == Kind::Shadows {
                     let (lat, lon, radius_m) = (job.lat, job.lon, job.radius_m);
                     let horizon = self.job.take().and_then(|j| match j.stage {
@@ -549,6 +588,9 @@ impl Calc {
                         self.status = format!("{} {}", self.status, tr(lang, "Not all heights are loaded, the computation used less detailed ones."));
                     }
                     self.status = format!("{} {}", self.status, analysis::built_text(lang, clock_now()));
+                    if let Some(low) = clearance {
+                        self.status.push_str(&format!(" {}", sun_note(lang, low)));
+                    }
                     self.layer = Some(Layer::Insolation(Arc::new(r)));
                     self.changed = true;
                 }
@@ -602,16 +644,6 @@ impl Calc {
                             ui.label(tr(lang, "Wavelength"));
                             ui.label(format!("{:.4}{}", viewshed::LIGHT_MHZ / self.frequency, tr(lang, " m")));
                             ui.end_row();
-                            if crate::canopy::available() {
-                                ui.label(tr(lang, "Check CHMv2 crowns on bare terrain"));
-                                ui.checkbox(&mut self.trees, "");
-                                ui.end_row();
-                            }
-                            if self.trees {
-                                ui.label(tr(lang, "Assumed crown base"));
-                                ui.add(egui::DragValue::new(&mut self.clearance).range(0.0..=100.0).speed(0.1).suffix(tr(lang, " m")));
-                                ui.end_row();
-                            }
                             ui.label(tr(lang, "Include OpenFreeMap buildings"));
                             ui.checkbox(&mut self.include_buildings, "");
                             ui.end_row();
@@ -647,6 +679,16 @@ impl Calc {
                             ui.end_row();
                         }
                     }
+                }
+                if crate::canopy::available() {
+                    ui.label(tr(lang, "Check CHMv2 crowns on bare terrain"));
+                    ui.checkbox(&mut self.trees, "");
+                    ui.end_row();
+                }
+                if self.trees {
+                    ui.label(tr(lang, "Assumed crown base"));
+                    ui.add(egui::DragValue::new(&mut self.clearance).range(0.0..=100.0).speed(0.1).suffix(tr(lang, " m")));
+                    ui.end_row();
                 }
             });
             ui.add_space(4.0);
@@ -895,7 +937,7 @@ mod tests {
 
     #[test]
     fn painter_skips_far_tiles() {
-        let v = Viewshed { lat: 59.0, lon: 30.0, radius_m: 1000.0, step: 2.0, rays: 4, steps: 2, visible: vec![true; 8], radio: None };
+        let v = Viewshed { lat: 59.0, lon: 30.0, radius_m: 1000.0, step: 2.0, rays: 4, steps: 2, visible: vec![true; 8], radio: None, crowns: None };
         let p = painter(&Layer::Viewshed(Arc::new(v)));
         // Тайл уровня 2 у Австралии далеко от круга.
         assert!(p((2, 3, 2)).is_none());

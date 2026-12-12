@@ -324,11 +324,16 @@ enum Phase {
 /// узлов на сторону, шаг сетки.
 pub type HorizonParts = (Vec<f32>, Vec<[f64; 3]>, usize, f64);
 
+#[path = "crownshade.rs"]
+mod crownshade;
+pub use crownshade::{CrownShade, TREE_REACH};
+
 /// Расчёт инсоляции частями, замена генератора `parts` модуля. Шаг -
 /// один сдвиг сетки горизонта или одно положение солнца, 1-2 мс в
 /// оптимизированной сборке.
 #[derive(Debug, Clone)]
 pub struct Work {
+    pub crowns: Option<CrownShade>,
     lat: f64,
     lon: f64,
     radius_m: f64,
@@ -410,6 +415,7 @@ impl Work {
             phase: Phase::Horizon,
             result: None,
             horizon_only: false,
+            crowns: None,
         })
     }
 
@@ -571,8 +577,11 @@ impl Work {
         let Some(hor) = self.hor.get(k * size..(k + 1) * size) else {
             return;
         };
-        for ((hours, h), normal) in self.hours.iter_mut().zip(hor).zip(&self.normals) {
-            if f64::from(*h) < tan_el && normal[0] * e + normal[1] * n + normal[2] * u > 0.0 {
+        let lit: Vec<_> = hor.iter().zip(&self.normals).map(|(h, normal)|
+            f64::from(*h) < tan_el && normal[0] * e + normal[1] * n + normal[2] * u > 0.0).collect();
+        let shade = self.crowns.as_ref().map(|c| c.shade(sun, &lit));
+        for (i,hours) in self.hours.iter_mut().enumerate() {
+            if lit[i] && !shade.as_ref().is_some_and(|s|s[i]) {
                 *hours += self.weight;
             }
         }

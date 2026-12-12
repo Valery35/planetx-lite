@@ -174,6 +174,7 @@ pub struct Viewshed {
     pub steps: usize,
     pub visible: Vec<bool>,
     pub radio: Option<Vec<u8>>,
+    pub crowns: Option<Vec<bool>>,
 }
 
 impl Viewshed {
@@ -201,6 +202,7 @@ impl Viewshed {
             let index = (dist / self.step).round_ties_even() as i64 - 1;
             if index < 0 { return 1; }
             let k = (ray * steps + index.min(steps - 1)) as usize;
+            if self.crowns.as_ref().is_some_and(|s|s[k]) { return 3; }
             self.radio.as_ref().and_then(|r| r.get(k)).copied()
                 .unwrap_or_else(|| u8::from(self.visible.get(k).copied().unwrap_or(false)))
         }).collect()
@@ -216,6 +218,11 @@ impl Viewshed {
 /// долгота), по высоте на точку. None - радиус круга или тела не
 /// положителен, или высот вернулось не столько, сколько точек.
 pub fn compute(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, params: &Params) -> Option<Viewshed> {
+    optical(lat, lon, radius_m, cell, heights, params, None)
+}
+
+/// Пересечение прямой с пологом отмечаем отдельно от рельефа.
+pub fn optical(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, params: &Params, canopy: Option<(Heights, f64)>) -> Option<Viewshed> {
     let radius = params.radius;
     if !(radius_m.is_finite() && radius_m > 0.0 && radius.is_finite() && radius > 0.0) {
         return None;
@@ -230,20 +237,37 @@ pub fn compute(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, p
     }
     let eye = *heights(&[(lat, lon)]).first()? + params.observer;
     let bent = 2.0 * radius / (1.0 - params.refraction);
+    let trees = canopy.map(|(sample, _)| sample(&points));
+    let low = canopy.map_or(0., |(_,c)| c);
+    if trees.as_ref().is_some_and(|v|v.len()!=points.len() || v.iter().any(|h| !h.is_finite())) {return None;}
+    let mut crowns = trees.as_ref().map(|_|Vec::with_capacity(points.len()));
+    let source = if let Some((sample,_))=canopy {
+        let h = *sample(&[(lat,lon)]).first()?;
+        if !h.is_finite() { return None; }
+        h > low && params.observer >= low && params.observer <= h
+    } else {false};
     let mut visible = Vec::with_capacity(points.len());
     for ray in ground.chunks(steps) {
         // Наибольший угол на рельеф перед точкой, у первой точки впереди
         // ничего нет.
         let mut before = f64::NEG_INFINITY;
+        let mut intervals = Vec::new();
         for (h, d) in ray.iter().zip(&dist) {
             let drop = d * d / bent;
             let slope_ground = (h - drop - eye) / d;
             let slope_target = (h + params.target - drop - eye) / d;
+            if let (Some(mask), Some(t)) = (&mut crowns, &trees) {
+                let height = t[visible.len()];
+                if height > low {
+                    intervals.push(((h + low - drop - eye) / d, (h + height - drop - eye) / d));
+                }
+                mask.push(slope_target >= before && (source || intervals.iter().any(|&(a,b)| a<=slope_target && slope_target<=b)));
+            }
             visible.push(slope_target >= before);
             before = before.max(slope_ground);
         }
     }
-    Some(Viewshed { lat, lon, radius_m, step, rays, steps, visible, radio: None })
+    Some(Viewshed { lat, lon, radius_m, step, rays, steps, visible, crowns, radio: None })
 }
 
 /// Тайлы зданий вокруг передатчика. При слишком большой рамке возвращает None.
@@ -402,7 +426,7 @@ pub fn radio_with_canopy(lat: f64, lon: f64, reach: f64, heights: Heights, roofs
         }
     }
     let visible = classes.iter().map(|&c| c != 0).collect();
-    Some(Viewshed { lat, lon, radius_m: reach, step, rays, steps, visible, radio: Some(classes) })
+    Some(Viewshed { lat, lon, radius_m: reach, step, rays, steps, visible, crowns: None, radio: Some(classes) })
 }
 
 /// Видимость сеткой широт и долгот для GeoTIFF, `raster` модуля: байты -

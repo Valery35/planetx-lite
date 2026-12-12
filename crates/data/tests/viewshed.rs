@@ -187,3 +187,18 @@ fn canopy_gap() {
         assert_eq!(result.radio.unwrap()[radio::RADIO_STEPS-1], expected);
     }
 }
+
+#[test]
+fn optical_gap() {
+    use data::viewshed as radio;
+    let params = radio::Params { observer: 2., target: 2., ..Default::default() };
+    let ground = |points: &[(f64, f64)]| vec![0.; points.len()];
+    let trees = |points: &[(f64, f64)]| points.iter().map(|p| if p.0 > 0.0004 && p.0 < 0.0006 {15.} else {0.}).collect();
+    for (low, expected) in [(0., true), (6., false)] {
+        let v = radio::optical(0., 0., 120., 2., &ground, &params, Some((&trees, low))).unwrap();
+        assert!(v.radio.is_none());
+        let mask = v.crowns.unwrap();
+        assert_eq!(mask[v.steps-1], expected);
+        assert!(!mask[0]);
+    }
+}

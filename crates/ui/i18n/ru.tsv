@@ -2764,3 +2764,7 @@ Possible CHMv2 crown overlap	Возможно пересечение с крон
 Incomplete CHMv2 coverage. Calculation stopped.	Нет полных данных CHMv2. Расчёт остановлен.
 Reduce the CHMv2 radius. Limit 100 blocks up to 85° latitude.	Уменьшите радиус CHMv2. Предел 100 блоков, широта до 85°.
 Canopy height, m	Высота растительности, м
+Crown shadow	Тень от крон
+Purple indicates crown shadows.	Фиолетовый — тень от крон.
+Crowns within 150 m of each node are opaque above {h} m.	Кроны до 150 м от узла считаются непрозрачными от {h} м.
+Visible without crown overlap: {share}.	Без пересечения с кронами видно {share}.

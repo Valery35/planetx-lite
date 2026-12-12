@@ -36,6 +36,7 @@ pub const SUN_RGBA: [u8; 4] = [255, 214, 120, 30];
 /// с юга на север, центр сетки - точка (lat, lon).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Horizon {
+    pub crowns: Option<insolation::CrownShade>,
     pub lat: f64,
     pub lon: f64,
     pub radius_m: f64,
@@ -56,16 +57,22 @@ pub struct Horizon {
 
 impl Horizon {
     /// Горизонт из конченного расчёта work ([`Work::horizon`]).
-    pub fn from_work(work: Work, lat: f64, lon: f64, radius_m: f64, radius: f64, ring: Option<Vec<(f64, f64)>>) -> Option<Self> {
+    pub fn from_work(mut work: Work, lat: f64, lon: f64, radius_m: f64, radius: f64, ring: Option<Vec<(f64, f64)>>) -> Option<Self> {
+        let crowns = work.crowns.take();
         let (hor, normals, n, cell) = work.into_horizon()?;
-        Some(Self { lat, lon, radius_m, cell, n, hor, normals, radius, ring, dlat: (cell / radius).to_degrees(), dlon: (cell / (radius * lat.to_radians().cos())).to_degrees() })
+        Some(Self { crowns, lat, lon, radius_m, cell, n, hor, normals, radius, ring, dlat: (cell / radius).to_degrees(), dlon: (cell / (radius * lat.to_radians().cos())).to_degrees() })
     }
 
     /// Карта на момент moment, секунды UTC.
     pub fn at(self: &Arc<Self>, moment: f64) -> Shadows {
         let sun = insolation::sun_enu(self.lat, self.lon, &[moment]).first().copied().unwrap_or([0.0, 0.0, -1.0]);
         let elevation = sun[2].atan2(sun[0].hypot(sun[1])).to_degrees();
-        Shadows { horizon: self.clone(), moment, lit: lit_map(&self.hor, &self.normals, sun), elevation }
+        let mut lit = lit_map(&self.hor, &self.normals, sun);
+        let shade = self.crowns.as_ref().map(|c| c.shade(sun, &lit));
+        if let Some(mask) = &shade {
+            for (v, &blocked) in lit.iter_mut().zip(mask) { *v &= !blocked; }
+        }
+        Shadows { horizon: self.clone(), moment, lit, shade, elevation }
     }
 }
 
@@ -105,15 +112,23 @@ pub fn lit_map(hor: &[f32], normals: &[[f64; 3]], sun: [f64; 3]) -> Vec<bool> {
 /// elevation - высота солнца над горизонтом места, градусы.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shadows {
+    pub shade: Option<Vec<bool>>,
     pub horizon: Arc<Horizon>,
     pub moment: f64,
     pub lit: Vec<bool>,
     pub elevation: f64,
 }
 
+pub const CROWN: u8 = 3;
+pub const CROWN_RGBA: [u8; 4] = [161, 83, 227, 155];
+
 impl Shadows {
     /// Солнце в точках (широта, долгота) и признак «внутри участка».
     pub fn at(&self, points: &[(f64, f64)], radius: f64) -> Vec<(bool, bool)> {
+        self.classes(points, radius).into_iter().map(|v| (v == SUN, v != OUTSIDE)).collect()
+    }
+
+    fn classes(&self, points: &[(f64, f64)], radius: f64) -> Vec<u8> {
         let h = &self.horizon;
         let n = h.n as i64;
         let middle = (h.n as f64 - 1.0) / 2.0;
@@ -128,7 +143,9 @@ impl Shadows {
                 let ringed = in_ring.as_ref().is_none_or(|r| r.get(i).copied().unwrap_or(false));
                 let inside = dist <= h.radius_m && ringed && (0..n).contains(&row) && (0..n).contains(&col);
                 let lit = inside && self.lit.get((row * n + col) as usize).copied().unwrap_or(false);
-                (lit, inside)
+                if !inside { OUTSIDE } else if lit { SUN }
+                else if self.shade.as_ref().is_some_and(|s| s[(row * n + col) as usize]) { CROWN }
+                else { SHADE }
             })
             .collect()
     }
@@ -140,7 +157,7 @@ impl Shadows {
         let half = (h.n as f64 - 1.0) / 2.0;
         let grid = crate::geotiff::LatLonGrid { north: h.lat + half * h.dlat, west: h.lon - half * h.dlon, dlat: h.dlat, dlon: h.dlon, cols: h.n, rows: h.n };
         let points: Vec<(f64, f64)> = (0..h.n).flat_map(|r| (0..h.n).map(move |c| (grid.north - r as f64 * grid.dlat, grid.west + c as f64 * grid.dlon))).collect();
-        let values = self.at(&points, h.radius).into_iter().map(|(lit, inside)| if !inside { OUTSIDE } else if lit { SUN } else { SHADE }).collect();
+        let values = self.classes(&points, h.radius);
         (grid, values)
     }
 
@@ -163,12 +180,13 @@ fn premultiplied(rgba: [u8; 4]) -> [u8; 4] {
 /// участка прозрачно. RGBA с премноженной альфой.
 pub fn tile_rgba(result: &Shadows, points: &[(f64, f64)], radius: f64) -> Vec<[u8; 4]> {
     result
-        .at(points, radius)
+        .classes(points, radius)
         .into_iter()
-        .map(|(lit, inside)| match (inside, lit) {
-            (false, _) => [0; 4],
-            (true, true) => premultiplied(SUN_RGBA),
-            (true, false) => premultiplied(SHADE_RGBA),
+        .map(|v| match v {
+            SUN => premultiplied(SUN_RGBA),
+            CROWN => premultiplied(CROWN_RGBA),
+            SHADE => premultiplied(SHADE_RGBA),
+            _ => [0; 4],
         })
         .collect()
 }
