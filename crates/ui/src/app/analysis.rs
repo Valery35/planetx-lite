@@ -80,7 +80,7 @@ impl LiteApp {
             }
             for calc in [&mut self.viewshed, &mut self.insolation, &mut self.shadows].into_iter().flatten() {
                 calc.show(ctx, lang, now);
-                keys.extend(calc.step(lang, now, &has, &heights));
+                keys.extend(calc.step(lang, now, &has, &heights, &*self.loaders.request));
                 changed |= std::mem::take(&mut calc.changed);
             }
             // Квадраты анализа рельефа и гидрологии: радиус тела и уровень

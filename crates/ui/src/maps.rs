@@ -17,6 +17,7 @@ use data::rastermaps::{self, Field, Overlay, TileMap};
 /// Вид карты.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
+    Canopy(bool),
     Field(&'static Field),
     Map(&'static TileMap),
     Overlay(&'static Overlay),
@@ -95,7 +96,7 @@ pub struct Entry {
 /// Строки: темы GIBS в порядке `gallery_items` модуля, за ними слои
 /// в порядке `LAYERS`. «Повторяемости воды» в списке
 /// каталога модуля нет, её нет и здесь.
-pub const ALL: [Entry; 49] = [
+pub const ALL: [Entry; 51] = [
     Entry {
         key: "clouds",
         name: "Clouds",
@@ -319,6 +320,20 @@ pub const ALL: [Entry; 49] = [
         tip: "The ESA WorldCover land cover map for 2021 from Sentinel-1 and Sentinel-2 images with a 10 m pixel - forest, shrubland, grassland, cropland, built-up, bare land, snow and ice, water, wetland, mangroves, moss and lichen. A click in Identify features mode shows the class.",
         group: Group::Life,
         source: "ESA WorldCover 2021",
+    },
+    Entry {
+        key: "chmv2",
+        name: "Canopy height · CHMv2",
+        tip: "Estimated vegetation height in metres. Zoom in to a neighbourhood.",
+        group: Group::Life,
+        source: "CHMv2 · WRI / Meta · CC BY 4.0",
+    },
+    Entry {
+        key: "chmv2_3d",
+        name: "3D canopy · CHMv2",
+        tip: "Tilt the globe at street level. Trunk positions are unknown.",
+        group: Group::Life,
+        source: "CHMv2 · WRI / Meta · CC BY 4.0",
     },
     Entry {
         key: "ftw_2025",
@@ -633,6 +648,8 @@ pub fn index(key: &str) -> Option<usize> {
 /// Вид карты строки.
 pub fn kind(key: &str) -> Option<Kind> {
     match key {
+        "chmv2" => return Some(Kind::Canopy(false)),
+        "chmv2_3d" => return Some(Kind::Canopy(true)),
         "slope" => return Some(Kind::Terrain(Analysis::Slope)),
         "aspect" => return Some(Kind::Terrain(Analysis::Aspect)),
         _ => {}
@@ -679,6 +696,8 @@ impl Kind {
             // Температура - одна из тем GIBS и пожаров, как EXCLUSIVE модуля.
             Kind::Theme(_) | Kind::Temperature(_) => Some(0),
             Kind::Field(_) | Kind::Map(_) | Kind::Fields(_) => Some(1),
+            Kind::Canopy(false) => Some(1),
+            Kind::Canopy(true) => None,
             Kind::Terrain(_) => Some(2),
             Kind::Overlay(_) | Kind::Contours(_) | Kind::Clouds | Kind::Cadastre | Kind::Wms(_) => None,
         }
@@ -686,7 +705,7 @@ impl Kind {
 
     /// Тайл key карте нужен: не мельче первого уровня и в охвате службы.
     pub fn wants(self, key: globe_core::lod::TileKey) -> bool {
-        key.0 >= self.min_level()
+         !matches!(self, Kind::Canopy(true)) && key.0 >= self.min_level()
             && match self {
                 Kind::Wms(w) => w.inside(key),
                 _ => true,
@@ -711,6 +730,7 @@ impl Kind {
             Kind::Cadastre => data::cadastre::MAX_LEVEL,
             Kind::Wms(w) => w.max_level,
             Kind::Fields(_) => data::fieldmap::PAINT_LEVEL,
+            Kind::Canopy(_) => 16,
             Kind::Temperature(_) => data::temperature::MAX_LEVEL,
         }
     }
@@ -724,6 +744,7 @@ impl Kind {
             Kind::Cadastre => data::cadastre::MIN_LEVEL,
             Kind::Wms(w) => w.min_level,
             Kind::Fields(_) => data::fieldmap::MIN_LEVEL,
+            Kind::Canopy(_) => 12,
             _ => 0,
         }
     }
@@ -739,6 +760,7 @@ impl Kind {
             Kind::Cadastre => data::cadastre::ATTRIBUTION.0,
             Kind::Wms(w) => w.credit,
             Kind::Fields(_) => data::fieldmap::ATTRIBUTION,
+            Kind::Canopy(_) => "CHMv2 · WRI / Meta · CC BY 4.0",
             Kind::Temperature(_) => data::temperature::ATTRIBUTION.0,
             // Подпись высот Terrarium и так стоит на экране.
             Kind::Contours(_) | Kind::Terrain(_) => "",
@@ -755,6 +777,7 @@ impl Kind {
             Kind::Clouds => data::clouds::ATTRIBUTION.1,
             Kind::Cadastre => data::cadastre::ATTRIBUTION.1,
             Kind::Fields(_) => data::fieldmap::TERMS,
+            Kind::Canopy(_) => "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
             Kind::Temperature(_) => data::temperature::ATTRIBUTION.1,
             Kind::Contours(_) | Kind::Terrain(_) | Kind::Wms(_) => "",
         }
@@ -770,7 +793,7 @@ impl Kind {
             Kind::Theme(t) => gibs::overlay_rgba(rgba, gibs::OPACITY, t.clear),
             Kind::Temperature(_) => data::temperature::overlay_rgba(rgba),
             // Картинка полей уже с премноженной альфой.
-            Kind::Fields(_) => Some(rgba.to_vec()),
+            Kind::Canopy(_) | Kind::Fields(_) => Some(rgba.to_vec()),
             // Картинку горизонталей рисует задание по тайлу высот.
             Kind::Contours(_) => None,
             // Облака - белое и серое снимка, по широте рядов.
@@ -816,7 +839,7 @@ impl Kind {
             Kind::Map(m) => vec![(0, source(key, m.url, m.max_level))],
             // Адрес темы - на день, источник заводит окно по ряду дат.
             // Поля читает `crate::fieldmap` из архива PMTiles.
-            Kind::Theme(_) | Kind::Fields(_) => Vec::new(),
+            Kind::Theme(_) | Kind::Fields(_) | Kind::Canopy(_) => Vec::new(),
             // Высоты Terrarium до уровня съёмки, кэш - общий с рельефом.
             Kind::Contours(_) => vec![(0, net::Source { max_level: data::contours::SOURCE_LEVEL, ..net::TERRARIUM })],
             Kind::Terrain(_) => vec![(0, net::TERRARIUM)],
@@ -900,7 +923,7 @@ mod tests {
                 return;
             };
             let sources = k.sources(e.key);
-            assert!(!sources.is_empty() || matches!(k, super::Kind::Theme(_) | super::Kind::Fields(_)));
+            assert!(!sources.is_empty() || matches!(k, super::Kind::Theme(_) | super::Kind::Fields(_) | super::Kind::Canopy(_)));
             assert!(sources.iter().all(|(_, s)| s.url.starts_with("https://")));
         }
         // У покрытия земель мелкие уровни - из planetx-terrain.

@@ -57,6 +57,7 @@ pub type ThemeScale = (&'static str, String, Option<data::gibs::Colormap>);
 /// Шкала карты картинками.
 fn scale_of(key: &str, kind: Kind) -> Option<Scale> {
     match kind {
+        Kind::Canopy(_) => Some(Scale::Bar { title: "Canopy height, m", stops: &crate::canopy::STOPS, ticks: &[0., 5., 10., 20., 30., 50.], log: false }),
         Kind::Field(f) => Some(Scale::Bar { title: crate::mapvalue::title(key), stops: f.stops, ticks: f.ticks, log: false }),
         Kind::Fields(_) => Some(Scale::Bar { title: crate::mapvalue::title(key), stops: &data::fieldmap::STOPS, ticks: &data::fieldmap::TICKS, log: false }),
         Kind::Map(m) => match m.reading {
@@ -251,7 +252,8 @@ pub fn show(
     // У шкалы уклона крестика нет, как у модуля.
     // Крестик шкалы моря снимает строку температуры поверхности.
     let row = |k: &'static str, kind: Kind| if matches!(kind, Kind::Temperature(_)) { crate::maps::TEMPERATURE } else { k };
-    scales.extend(maps.iter().filter_map(|(k, kind)| scale_of(k, *kind).map(|s| ((!matches!(s, Scale::Cells { .. })).then_some(Closed::Map(row(k, *kind))), s))));
+    let flat = maps.iter().any(|(_, k)| matches!(k, Kind::Canopy(false)));
+    scales.extend(maps.iter().filter(|(_, k)| !(flat && matches!(k, Kind::Canopy(true)))).filter_map(|(k, kind)| scale_of(k, *kind).map(|s| ((!matches!(s, Scale::Cells { .. })).then_some(Closed::Map(row(k, *kind))), s))));
     if let Some((step, color)) = contours {
         scales.push((Some(Closed::Map("contours")), Scale::Contours { step, color }));
     }

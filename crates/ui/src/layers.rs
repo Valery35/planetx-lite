@@ -50,7 +50,8 @@ impl Extra {
     /// Все слои каталога: свои и карты картинками.
     pub fn all() -> Vec<Extra> {
         let mut out = Self::ALL.to_vec();
-        out.extend((0..crate::maps::count()).map(Extra::Map));
+        out.extend((0..crate::maps::count()).filter(|&i| crate::canopy::available()
+            || !crate::maps::entry(i).is_some_and(|e| e.key.starts_with("chmv2"))).map(Extra::Map));
         out.extend(crate::dots::Layer::ALL.map(Extra::Dots));
         out.push(Extra::Cutaway);
         out.push(Extra::Paleo);

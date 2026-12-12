@@ -216,7 +216,11 @@ pub struct HeaderRead {
 
 impl HeaderRead {
     pub fn new(href: &str, request: &dyn Fn(u64) -> Box<dyn net::Request>) -> Self {
-        let ask = ask_range(href, &(0..cog::PREFIX_LEN), request);
+        Self::with_prefix(href, cog::PREFIX_LEN, request)
+    }
+
+    pub(crate) fn with_prefix(href: &str, size: u64, request: &dyn Fn(u64) -> Box<dyn net::Request>) -> Self {
+        let ask = ask_range(href, &(0..size), request);
         Self { href: href.to_string(), chunks: Chunks::new(), asks: vec![ask], done: None }
     }
 

@@ -50,6 +50,7 @@ pub enum Choice {
     /// «Видимость…».
     Viewshed,
     RadioVisibility,
+    Trees,
     /// «Инсоляция…».
     Insolation,
     /// «Тени…».
@@ -268,6 +269,9 @@ impl GlobeMenu {
                                     item(ui, "Slope and aspect…", "Slope and aspect of a square around the point by the heights, a summary, peaks and pits.", Choice::SlopeHere);
                                     item(ui, "Viewshed…", "What is seen from the point in a circle of the given radius.", Choice::Viewshed);
                                     if self.earth {
+                                        if crate::canopy::available() {
+                                            item(ui, "3D trees within 150 m", "Illustrative trees from CHMv2.", Choice::Trees);
+                                        }
                                         item(ui, "Radio visibility…", "Fresnel clearance with terrain and buildings.", Choice::RadioVisibility);
                                         item(ui, "Insolation…", "Hours of direct sun per day around the point.", Choice::Insolation);
                                         item(ui, "Shadows…", "Where it is shadow and where sun at the moment of the time slider - by the terrain, the shadows follow the slider.", Choice::Shadows);

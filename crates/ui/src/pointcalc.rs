@@ -97,6 +97,7 @@ struct Job {
     /// Участок инсоляции.
     ring: Option<Vec<(f64, f64)>>,
     frequency: Option<f64>,
+    trees: Option<(crate::canopy::Canopy, Vec<TileKey>, f64)>,
     building_keys: Vec<TileKey>,
     roofs: Option<viewshed::RadioRoofs>,
 }
@@ -135,6 +136,8 @@ pub struct Calc {
     radius_km: f64,
     radio: bool,
     frequency: f64,
+    trees: bool,
+    clearance: f64,
     include_buildings: bool,
     first: (i64, u32, u32),
     last: (i64, u32, u32),
@@ -171,6 +174,8 @@ impl Calc {
             radius_km: 10.0,
             radio: false,
             frequency: 900.0,
+            trees: false,
+            clearance: 0.0,
             include_buildings: true,
             first: today,
             last: today,
@@ -270,7 +275,14 @@ impl Calc {
         } else {
             (Vec::new(), None)
         };
-        self.job = Some(Job { lat, lon, radius_m, keys, started: now, missing: false, stage: Stage::Heights, a, b, ring, frequency, building_keys, roofs });
+        let trees = if frequency.is_some() && self.trees {
+            let Some(area) = crate::canopy::area(lat, lon, radius_m) else {
+                self.status = tr(lang, "Reduce the CHMv2 radius. Limit 100 blocks up to 85° latitude.").into();
+                return;
+            };
+            Some((Default::default(), area, self.clearance))
+        } else { None };
+        self.job = Some(Job { trees, lat, lon, radius_m, keys, started: now, missing: false, stage: Stage::Heights, a, b, ring, frequency, building_keys, roofs });
     }
 
     pub fn wanted_buildings(&self) -> &[TileKey] {
@@ -305,6 +317,7 @@ impl Calc {
                         1 => paint(viewshed::VISIBLE, viewshed::OPACITY),
                         0 => paint(viewshed::HIDDEN, viewshed::OPACITY),
                         2 => paint(viewshed::FRESNEL, viewshed::OPACITY),
+                        3 => paint(viewshed::CANOPY, viewshed::OPACITY),
                         _ => [0; 4],
                     })
                     .collect();
@@ -318,6 +331,10 @@ impl Calc {
                 if radio {
                     let [r,g,b] = viewshed::FRESNEL;
                     classes.push((2.0, [r,g,b,255], tr(lang, "Fresnel obstruction").to_string()));
+                }
+                if values.contains(&3) {
+                    let [r,g,b] = viewshed::CANOPY;
+                    classes.push((3.0, [r,g,b,255], tr(lang, "Possible CHMv2 crown overlap").to_string()));
                 }
                 let look = analysis::Look::Classes(classes);
                 (tr(lang, title), circle(v.lat, v.lon, v.radius_m), ResultLayer { name, grid, rgba, tiff, stem: "viewshed".into(), summary: String::new(), look: Some((look, viewshed::OPACITY)) })
@@ -363,11 +380,23 @@ impl Calc {
 
     /// Шаг расчёта. has - есть ли тайл высот, heights - настоящие высоты
     /// точек. Возвращает тайлы высот, которых ждёт расчёт.
-    pub fn step(&mut self, lang: Lang, now: f64, has: &dyn Fn(TileKey) -> bool, heights: viewshed::Heights) -> Vec<TileKey> {
+    pub fn step(&mut self, lang: Lang, now: f64, has: &dyn Fn(TileKey) -> bool, heights: viewshed::Heights, request: &dyn Fn(u64) -> Box<dyn net::Request>) -> Vec<TileKey> {
         let Some(job) = &mut self.job else {
             return Vec::new();
         };
         let started = web_time::Instant::now();
+        if let Some((tiles, keys, _)) = &mut job.trees {
+            tiles.load(keys, request);
+            if tiles.busy() && now - job.started < 90. {
+                self.status = format!("CHMv2  {} / {}", tiles.blocks.len(), keys.len());
+                return Vec::new();
+            }
+            if tiles.blocks.len() != keys.len() {
+                self.job = None;
+                self.status = tr(lang, "Incomplete CHMv2 coverage. Calculation stopped.").into();
+                return Vec::new();
+            }
+        }
         match &mut job.stage {
             Stage::Heights => {
                 let missing: Vec<TileKey> = job.keys.iter().copied().filter(|k| !has(*k)).collect();
@@ -388,10 +417,15 @@ impl Calc {
                         let result = if let Some(mhz) = job.frequency {
                             let tops = |points: &[(f64, f64)]| job.roofs.as_ref().map_or_else(
                                 || vec![0.0; points.len()], |r| r.heights(points));
-                            viewshed::compute_radio(job.lat, job.lon, job.radius_m, heights, Some(&tops), &params, mhz)
+                            let sample = |points: &[(f64, f64)]| points.iter().map(|&(y,x)| {
+                                job.trees.as_ref().and_then(|(tiles,_,_)| tiles.under(y,x)).map_or(f64::NAN, |(h,_)| f64::from(h))
+                            }).collect();
+                            let canopy = job.trees.as_ref().map(|(_,_,low)| (&sample as viewshed::Heights, *low));
+                            viewshed::radio_with_canopy(job.lat, job.lon, job.radius_m, heights, Some(&tops), &params, mhz, canopy)
                         } else {
                             viewshed::compute(job.lat, job.lon, job.radius_m, cell, heights, &params)
                         };
+                        let base = job.trees.as_ref().map(|(_,_,h)| *h);
                         let incomplete_buildings = !job.building_keys.is_empty();
                         let missing = job.missing;
                         self.job = None;
@@ -406,6 +440,9 @@ impl Calc {
                                 if r.radio.is_some() {
                                     self.status.push(' ');
                                     self.status.push_str(tr(lang, "Green: clear zone. Yellow: Fresnel obstruction. Red: blocked line."));
+                                }
+                                if let Some(h) = base {
+                                    self.status.push_str(&format!(" {} {h} m · CHMv2 · WRI / Meta · CC BY 4.0", tr(lang, "Purple: possible overlap above the assumed crown base.")));
                                 }
                                 if incomplete_buildings {
                                     self.status.push(' ');
@@ -565,6 +602,16 @@ impl Calc {
                             ui.label(tr(lang, "Wavelength"));
                             ui.label(format!("{:.4}{}", viewshed::LIGHT_MHZ / self.frequency, tr(lang, " m")));
                             ui.end_row();
+                            if crate::canopy::available() {
+                                ui.label(tr(lang, "Check CHMv2 crowns on bare terrain"));
+                                ui.checkbox(&mut self.trees, "");
+                                ui.end_row();
+                            }
+                            if self.trees {
+                                ui.label(tr(lang, "Assumed crown base"));
+                                ui.add(egui::DragValue::new(&mut self.clearance).range(0.0..=100.0).speed(0.1).suffix(tr(lang, " m")));
+                                ui.end_row();
+                            }
                             ui.label(tr(lang, "Include OpenFreeMap buildings"));
                             ui.checkbox(&mut self.include_buildings, "");
                             ui.end_row();

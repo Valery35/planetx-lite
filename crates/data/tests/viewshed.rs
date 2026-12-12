@@ -175,3 +175,15 @@ fn radio_frequency_and_off_axis_building() -> Result<(), &'static str> {
     assert_eq!(test_at(0.0, 2400.0)?, 0);
     Ok(())
 }
+
+#[test]
+fn canopy_gap() {
+    use data::viewshed as radio;
+    let params = radio::Params { observer: 2., target: 2., ..Default::default() };
+    let ground = |points: &[(f64, f64)]| vec![0.; points.len()];
+    let trees = |points: &[(f64, f64)]| points.iter().map(|p| if p.0 > 0.0004 && p.0 < 0.0006 {15.} else {0.}).collect();
+    for (low, expected) in [(0., 3), (6., 1)] {
+        let result = radio::radio_with_canopy(0., 0., 120., &ground, None, &params, 5800., Some((&trees, low))).unwrap();
+        assert_eq!(result.radio.unwrap()[radio::RADIO_STEPS-1], expected);
+    }
+}

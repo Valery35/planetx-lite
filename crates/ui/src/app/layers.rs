@@ -389,6 +389,11 @@ impl LiteApp {
         }
         on.sort_by_key(|(_, k)| !k.is_single());
         // Границы полей - своим загрузчиком архива PMTiles.
+        self.canopy.crowns = on.iter().any(|(id, _)| *id == "chmv2_3d");
+        self.canopy.active = self.canopy.crowns || on.iter().any(|(id, _)| *id == "chmv2");
+        if !self.canopy.crowns {
+            self.canopy.local = None;
+        }
         let year = on.iter().find_map(|(_, k)| if let crate::maps::Kind::Fields(y) = k { Some(*y) } else { None });
         if self.field_tiles.as_ref().map(|f| f.year) != year {
             let loaders = &self.loaders;

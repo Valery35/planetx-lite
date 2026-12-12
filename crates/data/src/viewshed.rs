@@ -33,6 +33,7 @@ pub const MAX_TILES: usize = 64;
 pub const TILE: usize = 256;
 pub const VISIBLE: [u8; 3] = [40, 200, 60];
 pub const HIDDEN: [u8; 3] = [200, 40, 40];
+pub const CANOPY: [u8; 3] = [161, 83, 227];
 pub const FRESNEL: [u8; 3] = [235, 190, 35];
 pub const RADIO_STEPS: usize = 120;
 pub const LIGHT_MHZ: f64 = 299.792458;
@@ -206,7 +207,7 @@ impl Viewshed {
     }
 
     pub fn at(&self, points: &[(f64, f64)], radius: f64) -> Vec<(bool, bool)> {
-        self.classes(points, radius).into_iter().map(|v| (v == 1 || v == 2, v != 255)).collect()
+        self.classes(points, radius).into_iter().map(|v| (matches!(v, 1..=3), v != 255)).collect()
     }
 }
 
@@ -324,6 +325,12 @@ impl RadioRoofs {
 
 /// Радиовидимость с просветом 60 % первой зоны Френеля.
 pub fn compute_radio(lat: f64, lon: f64, reach: f64, heights: Heights, roofs: Option<Heights>, params: &Params, mhz: f64) -> Option<Viewshed> {
+    radio_with_canopy(lat, lon, reach, heights, roofs, params, mhz, None)
+}
+
+/// Кроны проверяются отдельно от препятствий с известным основанием.
+#[allow(clippy::too_many_arguments)]
+pub fn radio_with_canopy(lat: f64, lon: f64, reach: f64, heights: Heights, roofs: Option<Heights>, params: &Params, mhz: f64, canopy: Option<(Heights, f64)>) -> Option<Viewshed> {
     if !(reach.is_finite() && reach > 0.0 && params.radius.is_finite() && params.radius > 0.0 && mhz.is_finite() && mhz > 0.0) {
         return None;
     }
@@ -332,6 +339,14 @@ pub fn compute_radio(lat: f64, lon: f64, reach: f64, heights: Heights, roofs: Op
     let dist: Vec<_> = (1..=steps).map(|i| step * i as f64).collect();
     let points = destinations(lat, lon, &bearings, &dist, params.radius);
     let ground = heights(&points);
+    let trees = canopy.map(|(sample, _)| sample(&points));
+    let low = canopy.map_or(0.0, |(_, h)| h);
+    if trees.as_ref().is_some_and(|t| t.len() != points.len() || t.iter().any(|v| !v.is_finite())) { return None; }
+    let at_source = if let Some((sample, _)) = canopy {
+        let h = *sample(&[(lat, lon)]).first()?;
+        if !h.is_finite() { return None; }
+        h > low && params.observer >= low && params.observer <= h
+    } else { false };
     let building = roofs.map(|sample| sample(&points));
     if ground.len() != points.len() || building.as_ref().is_some_and(|r| r.len() != points.len()) { return None; }
     let eye = heights(&[(lat, lon)]).first()? + params.observer;
@@ -352,6 +367,9 @@ pub fn compute_radio(lat: f64, lon: f64, reach: f64, heights: Heights, roofs: Op
             top.push(obstruction - correction);
             ends.push(slope);
             classes.push(u8::from(!buried && obstruction <= g + params.target && slope >= skyline));
+            if classes[idx] == 1 && (at_source || trees.as_ref().is_some_and(|t| t[idx] > low && params.target >= low && params.target <= t[idx])) {
+                classes[idx] = 3;
+            }
             skyline = skyline.max(top[idx] / d);
         }
     }
@@ -371,8 +389,13 @@ pub fn compute_radio(lat: f64, lon: f64, reach: f64, heights: Heights, roofs: Op
                 for ray in 0..rays {
                     let k = ray * steps + j;
                     let obstacle = (ray as isize - offset).rem_euclid(rays as isize) as usize * steps + i;
-                    if classes[k] == 1 && ends[k] * along < top[obstacle] + vertical {
+                    if matches!(classes[k], 1 | 3) && ends[k] * along < top[obstacle] + vertical {
                         classes[k] = 2;
+                    } else if classes[k] == 1 && let Some(t) = &trees && t[obstacle] > low {
+                        let center = ends[k] * along + eye + d * d / bend - ground[obstacle];
+                        if center + vertical >= low && center - vertical <= t[obstacle] {
+                            classes[k] = 3;
+                        }
                     }
                 }
             }
@@ -411,6 +434,7 @@ pub fn tile_rgba(viewshed: &Viewshed, points: &[(f64, f64)], radius: f64) -> Vec
             0 => paint(HIDDEN),
             1 => paint(VISIBLE),
             2 => paint(FRESNEL),
+            3 => paint(CANOPY),
             _ => [0; 4],
         })
         .collect()

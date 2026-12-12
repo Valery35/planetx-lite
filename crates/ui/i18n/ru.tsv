@@ -2751,3 +2751,16 @@ Altimeter setting (hPa)	Установка высотомера (гПа)
 Wind direction	Направление ветра
 Interactive viewer…	Интерактивный просмотр…
 Viewer unavailable. Open the panorama by link.	Просмотр недоступен. Откройте панораму по ссылке.
+Canopy height · CHMv2	Высота растительности · CHMv2
+3D canopy · CHMv2	Кроны в 3D · CHMv2
+3D trees within 150 m	Деревья в 3D в радиусе 150 м
+Illustrative trees from CHMv2.	Условные деревья по CHMv2.
+Estimated vegetation height in metres. Zoom in to a neighbourhood.	Оценка высоты растительности в метрах. Приблизьте вид до квартала.
+Tilt the globe at street level. Trunk positions are unknown.	Приблизьте и наклоните глобус. Положение стволов неизвестно.
+Check CHMv2 crowns on bare terrain	Проверить кроны CHMv2 на модели голой земли
+Assumed crown base	Условный низ кроны
+Purple: possible overlap above the assumed crown base.	Фиолетовый — возможное пересечение с кронами выше заданной границы
+Possible CHMv2 crown overlap	Возможно пересечение с кронами CHMv2
+Incomplete CHMv2 coverage. Calculation stopped.	Нет полных данных CHMv2. Расчёт остановлен.
+Reduce the CHMv2 radius. Limit 100 blocks up to 85° latitude.	Уменьшите радиус CHMv2. Предел 100 блоков, широта до 85°.
+Canopy height, m	Высота растительности, м

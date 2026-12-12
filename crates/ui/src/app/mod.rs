@@ -506,6 +506,7 @@ pub struct LiteApp {
     /// Неподвижные 3D-модели в видеокарте для выгрузки вида.
     export_models: Vec<render::ModelMesh>,
     /// Картинки границ полей, когда строка включена.
+    canopy: crate::canopy::Canopy,
     field_tiles: Option<crate::fieldmap::FieldTiles>,
     building_keys: HashSet<TileKey>,
     building_only: HashSet<TileKey>,
@@ -1350,6 +1351,7 @@ impl LiteApp {
             overpass_mirrors: crate::overpass::Mirrors::default(),
             solid_stamp: None,
             export_models: Vec::new(),
+            canopy: Default::default(),
             field_tiles: None,
             building_keys: HashSet::new(),
             building_only: HashSet::new(),
@@ -2086,6 +2088,14 @@ impl LiteApp {
                 self.view_contours = Some(crate::isolines::ViewJob::new(self.lang, lat, lon, side, step, radius, max_level, now));
                 self.open_message = Some(tr(self.lang, "Contours of the view are built: the heights are loaded first.").to_string());
             }
+            Choice::Trees => {
+                if let Some((lat, lon)) = point && let Some(i) = crate::maps::index("chmv2_3d") {
+                    self.set_extra(crate::layers::Extra::Map(i), true);
+                    self.canopy.local = Some((lat, lon));
+                    self.canopy.reset();
+                    self.nav.show(Pose::new(lat, lon, 360., 0., 52.));
+                }
+            }
             Choice::Viewshed | Choice::RadioVisibility | Choice::Insolation | Choice::Shadows => {
                 let Some((lat, lon)) = point else {
                     return;
@@ -2580,6 +2590,9 @@ impl LiteApp {
             && ask.at == (lat, lon)
         {
             groups.extend(crate::mapvalue::group(self.lang, ask.key, answer, ask.at));
+        }
+        if self.canopy.active && let Some((h, z)) = self.canopy.under(lat, lon) {
+            groups.push(("CHMv2".to_string(), vec![(tr(self.lang, "Canopy height · CHMv2").to_string(), vec![("m".to_string(), h.to_string()), ("XYZ".to_string(), z.to_string())])]));
         }
         groups.extend(self.field_tiles.as_ref().and_then(|f| f.group(self.lang, lat, lon)));
         crate::identify::Objects { point: self.point_text(lat, lon, height, 6), groups, at: (lat, lon), hits, select: None }
@@ -4073,6 +4086,7 @@ impl eframe::App for LiteApp {
             || self.wayback.as_ref().is_some_and(crate::wayback::Wayback::busy)
             || self.sentinel.as_ref().is_some_and(crate::sentinel::Sentinel::busy)
             || self.plugged.values().filter_map(|l| l.buildings()).any(|b| b.busy(self.heights.read().version()))
+            || self.canopy.busy()
             || self.field_tiles.as_ref().is_some_and(crate::fieldmap::FieldTiles::busy)
             || self.gibs_catalog.is_some()
             || self.events.busy()
@@ -4650,6 +4664,13 @@ impl eframe::App for LiteApp {
             let image = self.polar.images[usize::from(!north)].as_ref().filter(|_| imagery);
             if image.is_some() != globe.has_polar_image(north) {
                 globe.set_polar_image(north, image.cloned());
+            }
+        }
+        let wanted: Vec<_> = map_tiles.iter().filter(|(k, _, _)| *k == "chmv2").map(|(_, key, _)| *key).collect();
+        {
+            let store = self.heights.read();
+            for (key, rgba) in self.canopy.frame(&selection.draw, &wanted, &*self.loaders.request, globe, store.version(), &|p| store.heights_at(p, true)) {
+                self.vector.add_map("chmv2", key, rgba);
             }
         }
         if let Some(fields) = &mut self.field_tiles {
