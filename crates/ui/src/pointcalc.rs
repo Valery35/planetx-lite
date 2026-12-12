@@ -227,6 +227,7 @@ impl Calc {
     /// остаётся до «Построить».
     pub fn set_point(&mut self, lat: f64, lon: f64, place: String) {
         self.point = (lat, lon);
+        if self.kind==Kind::Viewshed { self.site = None; }
         self.place = place;
         self.status.clear();
         self.open = true;
@@ -253,9 +254,21 @@ impl Calc {
         let (keys, a, b, lat, lon, radius_m, ring) = match self.kind {
             Kind::Viewshed => {
                 let (lat, lon) = self.point;
-                let radius_m = self.radius_km * 1000.0;
+                let mut radius_m = self.radius_km * 1000.0;
+                let mut ring = None;
+                if let Some(editor) = &self.site {
+                    if let Some(msg) = editor.problem(lang) { self.status = msg; return; }
+                    radius_m = editor.site.ring.iter().map(|&(y,x)|
+                        viewshed::distance_bearing(lat,lon,y,x,viewshed::EARTH_RADIUS).0
+                    ).fold(10.,f64::max);
+                    if radius_m > 100000. {
+                        self.status=tr(lang,"Site beyond 100 km from point.").into();
+                        return;
+                    }
+                    ring = Some(editor.site.ring.clone());
+                }
                 let cell = radius_m / if self.radio { viewshed::RADIO_STEPS } else { viewshed::STEPS } as f64;
-                (viewshed::height_tiles(lat, lon, radius_m, cell, viewshed::EARTH_RADIUS, terrain::MAX_LEVEL).1, self.observer, self.target, lat, lon, radius_m, None)
+                (viewshed::height_tiles(lat, lon, radius_m, cell, viewshed::EARTH_RADIUS, terrain::MAX_LEVEL).1, self.observer, self.target, lat, lon, radius_m, ring)
             }
             Kind::Insolation | Kind::Shadows => {
                 let Some(site) = &self.site else {
@@ -346,7 +359,7 @@ impl Calc {
                     classes.push((3.0, [r,g,b,255], tr(lang, "Possible CHMv2 crown overlap").to_string()));
                 }
                 let look = analysis::Look::Classes(classes);
-                (tr(lang, title), circle(v.lat, v.lon, v.radius_m), ResultLayer { name, grid, rgba, tiff, stem: "viewshed".into(), summary: String::new(), look: Some((look, viewshed::OPACITY)) })
+                (tr(lang, title), v.ring.clone().unwrap_or_else(||circle(v.lat, v.lon, v.radius_m)), ResultLayer { name, grid, rgba, tiff, stem: "viewshed".into(), summary: String::new(), look: Some((look, viewshed::OPACITY)) })
             }
             Layer::Insolation(r) => {
                 let (grid, hours) = r.raster(insolation::EARTH_RADIUS);
@@ -443,15 +456,23 @@ impl Calc {
                         } else {
                             viewshed::optical(job.lat, job.lon, job.radius_m, cell, heights, &params, canopy)
                         };
+                        let ring = job.ring.take();
                         let base = job.trees.as_ref().map(|(_,_,h)| *h);
                         let incomplete_buildings = !job.building_keys.is_empty();
                         let missing = job.missing;
                         self.job = None;
                         match result {
-                            Some(r) => {
-                                let share = format!("{:.0}%", 100.0 * r.share());
+                            Some(mut r) => {
+                                r.ring = ring;
+                                let shares = r.shares_in_site();
+                                if r.ring.is_some() && shares.is_none() {
+                                    self.layer=None;
+                                    self.status=tr(lang,"No grid points in the area.").into();
+                                    return vec![];
+                                }
+                                let share = format!("{:.0}%", 100.0 * shares.map_or_else(||r.share(),|s|s.0));
                                 let step = format!("{:.1}", r.step);
-                                self.status = trf(lang, "{share} of the circle area is visible. The computation step is {step} m.", &[("share", &share), ("step", &step)]);
+                                self.status = trf(lang, "{share} of the site is visible. Grid step: {step} m.", &[("share", &share), ("step", &step)]);
                                 if missing {
                                     self.status = format!("{} {}", self.status, tr(lang, "Not all heights are loaded, the computation used less detailed ones."));
                                 }
@@ -466,7 +487,7 @@ impl Calc {
                                     let seen: f64 = r.visible.iter().zip(mask).enumerate()
                                         .filter(|(_, (visible, blocked))| **visible && !**blocked)
                                         .map(|(i, _)| (1 + i % r.steps) as f64).sum();
-                                    let share = 200.0 * seen / (r.steps * (r.steps + 1) * r.rays) as f64;
+                                    let share = shares.map_or_else(||200.0 * seen / (r.steps * (r.steps + 1) * r.rays) as f64, |s|100.*s.1);
                                     self.status.push(' ');
                                     self.status.push_str(&trf(lang, "Visible without crown overlap: {share}.", &[("share", &format!("{share:.1}%"))]));
                                 }
@@ -630,10 +651,22 @@ impl Calc {
                         ui.add(egui::DragValue::new(&mut self.target).range(0.0..=10000.0).speed(0.5).fixed_decimals(1).suffix(tr(lang, " m")))
                             .on_hover_text(tr(lang, "Height above the terrain of what has to be seen, for example a mast or a building. At zero the ground itself is checked."));
                         ui.end_row();
+                        ui.label(tr(lang,"Polygon"));
+                        let mut polygon = self.site.is_some();
+                        if ui.checkbox(&mut polygon,"").changed() {
+                            self.site = polygon.then(||SiteEdit::new(self.point.0,self.point.1,1.,200.));
+                        }
+                        ui.end_row();
+                        if let Some(site) = &mut self.site {
+                            ui.label(tr(lang,"Area|site"));
+                            site.row(ui,lang);
+                            ui.end_row();
+                        } else {
                         ui.label(tr(lang, "Radius"));
                         ui.add(egui::DragValue::new(&mut self.radius_km).range(0.1..=100.0).speed(0.1).fixed_decimals(1).suffix(tr(lang, " km")))
                             .on_hover_text(tr(lang, "Radius of the computed circle. A larger radius gives a coarser step, the step is about one five-hundredth of the radius."));
                         ui.end_row();
+                        }
                         ui.label(tr(lang, "Radio visibility"));
                         ui.checkbox(&mut self.radio, "");
                         ui.end_row();
@@ -936,8 +969,20 @@ mod tests {
     }
 
     #[test]
+    fn polygon_masks_both_modes() {
+        let mut v = Viewshed { lat: 0., lon: 0., radius_m: 100., step: 10., rays: 4, steps: 10,
+            visible: vec![true; 40], radio: None, crowns: None,
+            ring: Some(vec![(0.,0.0001),(0.0003,0.0006),(-0.0003,0.0006)]) };
+        let points=[(0.,0.),(0.,0.0004)];
+        assert_eq!(v.classes(&points,viewshed::EARTH_RADIUS),[255,1]);
+        v.radio=Some(vec![2;40]);
+        assert_eq!(v.classes(&points,viewshed::EARTH_RADIUS),[255,2]);
+        assert_eq!(v.shares_in_site(),Some((1.,1.)));
+    }
+
+    #[test]
     fn painter_skips_far_tiles() {
-        let v = Viewshed { lat: 59.0, lon: 30.0, radius_m: 1000.0, step: 2.0, rays: 4, steps: 2, visible: vec![true; 8], radio: None, crowns: None };
+        let v = Viewshed { lat: 59.0, lon: 30.0, radius_m: 1000.0, step: 2.0, rays: 4, steps: 2, visible: vec![true; 8], radio: None, crowns: None, ring: None };
         let p = painter(&Layer::Viewshed(Arc::new(v)));
         // Тайл уровня 2 у Австралии далеко от круга.
         assert!(p((2, 3, 2)).is_none());

@@ -1141,7 +1141,6 @@ The site has no maps at this point.	У этой точки карт на сай�
 This body has no heights.	Для этого тела высот нет.
 Viewshed from a point	Видимость из точки
 Viewshed…	Видимость…
-{share} of the circle area is visible. The computation step is {step} m.	Видно {share} площади круга. Шаг расчёта {step} м.
 Article	Статья
 Encyclopedia	Энциклопедия
 Summary	Первый абзац
@@ -1557,7 +1556,6 @@ Sea level…	Уровень моря…
 Catchment of the placemark	Водосбор метки
 Flow lines from the placemark…	Линии стока от метки…
 Slope and aspect of a square around the point by the heights, a summary, peaks and pits.	Уклон и экспозиция квадрата вокруг точки по высотам, сводка, вершины и впадины.
-What is seen from the point in a circle of the given radius.	Что видно из точки в круге заданного радиуса.
 Hours of direct sun per day around the point.	Часы прямого солнца в сутки вокруг точки.
 Water from the point up to the given level, area, volume and depths.	Вода от точки до заданного уровня, площадь, объём и глубины.
 Flow line, catchment and river network around the point.	Линия стока, водосбор и речная сеть вокруг точки.
@@ -2738,8 +2736,6 @@ Green: clear zone. Yellow: Fresnel obstruction. Red: blocked line.	Зелёны�
 Reduce the radius to load the building tiles.	Уменьши радиус для загрузки тайлов зданий.
 Some building tiles did not load.	Часть тайлов зданий не загрузилась.
 Loading building tiles…	Загрузка тайлов зданий…
-Radio visibility…	Радиовидимость…
-Fresnel clearance with terrain and buildings.	Просвет зоны Френеля с учётом рельефа и зданий.
 Weather stations	Метеостанции
 Latest METAR and SPECI observations from aviation weather stations. Select a dot to see the UTC observation time and reported weather. Reopen the layer to reload the feed.	Последние сводки METAR и SPECI авиационных метеостанций. Щелчок по точке показывает время наблюдения UTC и погодные условия. Для обновления выключите слой и включите его снова.
 Temperature (°C)	Температура (°C)
@@ -2778,3 +2774,7 @@ Crown width, % of estimate	Ширина кроны, % от расчётной
 Trees at or below the assumed crown base are skipped.	Деревья ниже заданного просвета или равные ему пропускаются.
 Reduce the site or move closer to the equator.	Уменьшите участок или выберите точку ближе к экватору.
 Plot geometry	Геометрия участка
+Site beyond 100 km from point.	Участок дальше 100 км от точки.
+No grid points in the area.	В участке нет узлов.
+{share} of the site is visible. Grid step: {step} m.	Видно {share} площади участка. Шаг расчёта {step} м.
+Visibility and radio visibility in a circle or polygon.	Видимость и радиовидимость в круге или многоугольнике.

@@ -2089,9 +2089,10 @@ impl LiteApp {
                 self.open_message = Some(tr(self.lang, "Contours of the view are built: the heights are loaded first.").to_string());
             }
             Choice::Trees => {
+                self.canopy.editor=None;
                 self.canopy.draft = point.map(|(lat,lon)| crate::canopy::Site::new(lat,lon));
             }
-            Choice::Viewshed | Choice::RadioVisibility | Choice::Insolation | Choice::Shadows => {
+            Choice::Viewshed | Choice::Insolation | Choice::Shadows => {
                 let Some((lat, lon)) = point else {
                     return;
                 };
@@ -2099,7 +2100,7 @@ impl LiteApp {
                 let coords = format!("{lat:.5}, {lon:.5}");
                 let title = if name.is_empty() { coords } else { format!("{name}  {coords}") };
                 let (slot, kind) = match choice {
-                    Choice::Viewshed | Choice::RadioVisibility => (&mut self.viewshed, crate::pointcalc::Kind::Viewshed),
+                    Choice::Viewshed => (&mut self.viewshed, crate::pointcalc::Kind::Viewshed),
                     Choice::Shadows => (&mut self.shadows, crate::pointcalc::Kind::Shadows),
                     _ => (&mut self.insolation, crate::pointcalc::Kind::Insolation),
                 };
@@ -2111,7 +2112,7 @@ impl LiteApp {
                     }
                 }
                 if let Some(calc) = slot.as_mut().filter(|c| c.kind == crate::pointcalc::Kind::Viewshed) {
-                    calc.set_radio(matches!(choice, Choice::RadioVisibility));
+                    calc.set_radio(false);
                 }
                 self.join_site(&choice, lat, lon);
             }
@@ -4153,6 +4154,7 @@ impl eframe::App for LiteApp {
                         .into_iter()
                         .flatten()
                         .filter_map(crate::pointcalc::Calc::site_edit)
+                .chain(self.canopy.editor.as_mut())
                         .chain(self.relief_calc.as_mut().and_then(crate::reliefcalc::ReliefCalc::site_edit))
                         .chain(self.hydro.site_edits())
                         .chain(self.earthwork.site_edit())
@@ -4174,6 +4176,7 @@ impl eframe::App for LiteApp {
                 .into_iter()
                 .flatten()
                 .filter_map(crate::pointcalc::Calc::site_edit)
+                .chain(self.canopy.editor.as_mut())
                 .chain(self.relief_calc.as_mut().and_then(crate::reliefcalc::ReliefCalc::site_edit))
                 .chain(self.hydro.site_edits())
                 .chain(self.earthwork.site_edit())
@@ -5006,6 +5009,9 @@ impl eframe::App for LiteApp {
         }
         if let Some(props) = &self.overlay_props {
             props.paint(&painter, rect, ppp, &self.nav, self.lang);
+        }
+        if let Some(editor)=&self.canopy.editor {
+            editor.paint(&painter,rect,ppp,&self.nav);
         }
         for calc in [&self.viewshed, &self.insolation, &self.shadows].into_iter().flatten() {
             if calc.open

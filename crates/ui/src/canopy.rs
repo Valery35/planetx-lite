@@ -27,6 +27,7 @@ struct Read {
     index: usize,
     len: usize,
 }
+use crate::analysis::SiteEdit;
 use crate::i18n::{Lang, tr};
 
 #[derive(Clone, Copy)]
@@ -73,7 +74,12 @@ impl Site {
             x.hypot(y) <= self.radius
         }
     }
-    fn dialog(&mut self, ctx: &egui::Context, lang: Lang) -> Option<bool> {
+    fn dialog(
+        &mut self,
+        ctx: &egui::Context,
+        lang: Lang,
+        polygon: &mut Option<SiteEdit>,
+    ) -> Option<bool> {
         let mut open = true;
         let mut action = None;
         egui::Window::new(tr(lang, "3D trees…"))
@@ -89,8 +95,33 @@ impl Site {
                     .show(ui, |ui| {
                         ui.label(tr(lang, "Plot geometry"));
                         ui.horizontal(|ui| {
-                            ui.selectable_value(&mut self.rect, false, tr(lang, "Circle"));
-                            ui.selectable_value(&mut self.rect, true, tr(lang, "Rectangle"));
+                            if ui
+                                .selectable_label(
+                                    polygon.is_none() && !self.rect,
+                                    tr(lang, "Circle"),
+                                )
+                                .clicked()
+                            {
+                                *polygon = None;
+                                self.rect = false;
+                            }
+                            if ui
+                                .selectable_label(
+                                    polygon.is_none() && self.rect,
+                                    tr(lang, "Rectangle"),
+                                )
+                                .clicked()
+                            {
+                                *polygon = None;
+                                self.rect = true;
+                            }
+                            if ui
+                                .selectable_label(polygon.is_some(), tr(lang, "Polygon"))
+                                .clicked()
+                                && polygon.is_none()
+                            {
+                                *polygon = Some(SiteEdit::new(self.lat, self.lon, 0.3, 2.));
+                            }
                         });
                         ui.end_row();
                         let field =
@@ -104,7 +135,11 @@ impl Site {
                                 );
                                 ui.end_row();
                             };
-                        if self.rect {
+                        if let Some(editor) = polygon.as_mut() {
+                            ui.label(tr(lang, "Area|site"));
+                            editor.row(ui, lang);
+                            ui.end_row();
+                        } else if self.rect {
                             field(ui, "East–west width", &mut self.width, 20., 2000.);
                             field(ui, "North–south length", &mut self.length, 20., 2000.);
                         } else {
@@ -129,8 +164,23 @@ impl Site {
                     lang,
                     "Trees at or below the assumed crown base are skipped.",
                 ));
-                let valid = area(self.lat, self.lon, self.reach()).is_some();
-                if !valid {
+                let problem = polygon.as_ref().and_then(|e| e.problem(lang));
+                let mut target = *self;
+                if let Some(e) = polygon.as_ref() {
+                    if let Some(hint) = e.hint(lang) {
+                        ui.label(hint);
+                    }
+                    if problem.is_none() {
+                        (target.lat, target.lon) = e.site.centre();
+                        target.rect = false;
+                        target.radius = e.site.reach().max(10.);
+                    }
+                }
+                let valid =
+                    problem.is_none() && area(target.lat, target.lon, target.reach()).is_some();
+                if let Some(msg) = problem {
+                    ui.label(msg);
+                } else if !valid {
                     ui.label(tr(lang, "Reduce the site or move closer to the equator."));
                 }
                 ui.horizontal(|ui| {
@@ -138,6 +188,7 @@ impl Site {
                         .add_enabled(valid, egui::Button::new(tr(lang, "Build")))
                         .clicked()
                     {
+                        *self = target;
                         action = Some(true);
                     }
                     if ui.button(tr(lang, "Cancel")).clicked() {
@@ -151,7 +202,11 @@ impl Site {
 
 impl Canopy {
     pub fn edit(&mut self, ctx: &egui::Context, lang: Lang) -> Option<Site> {
-        let accept = self.draft.as_mut()?.dialog(ctx, lang)?;
+        let accept = self.draft.as_mut()?.dialog(ctx, lang, &mut self.editor)?;
+        let edit = self.editor.take();
+        if accept {
+            self.ring = edit.map(|e| e.site.ring);
+        }
         self.draft.take().filter(|_| accept)
     }
 }
@@ -163,6 +218,8 @@ pub struct Canopy {
     pub blocks: HashMap<TileKey, Vec<u8>>,
     failed: HashSet<TileKey>,
     shown: HashMap<TileKey, (u64, u16)>,
+    pub editor: Option<SiteEdit>,
+    ring: Option<Vec<(f64, f64)>>,
     pub draft: Option<Site>,
     pub local: Option<Site>,
     pub active: bool,
@@ -394,7 +451,7 @@ impl Canopy {
             if self.shown.get(&k) == Some(&(version, mask)) {
                 continue;
             }
-            let m = mesh(k, &self.blocks, heights, self.local);
+            let m = mesh(k, &self.blocks, heights, self.local, self.ring.as_deref());
             globe.set_subsurface(&format!("chm{k:?}"), m.as_ref());
             self.shown.insert(k, (version, mask));
         }
@@ -437,6 +494,7 @@ fn mesh(
     blocks: &HashMap<TileKey, Vec<u8>>,
     heights: data::viewshed::Heights,
     local: Option<Site>,
+    ring: Option<&[(f64, f64)]>,
 ) -> Option<render::SubMesh> {
     use globe_core::{DVec3, ellipsoid::Ellipsoid};
     let earth = Ellipsoid::wgs84();
@@ -485,6 +543,13 @@ fn mesh(
                     sizes.push(best.0);
                 }
             }
+        }
+        if let Some(r) = ring {
+            let mask = data::site::inside(&points, r);
+            let mut selected = mask.iter();
+            points.retain(|_| *selected.next().unwrap());
+            let mut selected = mask.iter();
+            sizes.retain(|_| *selected.next().unwrap());
         }
         if points.is_empty() {
             return None;
@@ -594,7 +659,7 @@ mod tests {
         b.insert(k, vec![10; 512 * 512]);
         let ground = |p: &[(f64, f64)]| vec![200.; p.len()];
         for center in [None, Some(Site::new(56.845, 60.614))] {
-            let m = mesh(k, &b, &ground, center).unwrap();
+            let m = mesh(k, &b, &ground, center, None).unwrap();
             assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()));
         }
         let mut site = Site::new(56.845, 60.614);
@@ -606,9 +671,9 @@ mod tests {
         site.low = 6.;
         assert!(site.contains(site.lat + 0.0004, site.lon));
         assert!(!site.contains(site.lat, site.lon + 0.0006));
-        assert!(mesh(k, &b, &ground, Some(site)).is_some());
+        assert!(mesh(k, &b, &ground, Some(site), None).is_some());
         site.low = 10.;
-        assert!(mesh(k, &b, &ground, Some(site)).is_none());
+        assert!(mesh(k, &b, &ground, Some(site), None).is_none());
         assert_eq!(&picture(&b[&k])[..4], &[61, 164, 108, 255]);
     }
     #[test]

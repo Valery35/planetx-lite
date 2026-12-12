@@ -165,6 +165,7 @@ pub type Heights<'a> = &'a dyn Fn(&[(f64, f64)]) -> Vec<f64>;
 /// Видимость из точки: visible - лучи × шаги подряд, луч за лучом.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Viewshed {
+    pub ring: Option<Vec<(f64, f64)>>,
     pub lat: f64,
     pub lon: f64,
     pub radius_m: f64,
@@ -185,7 +186,23 @@ impl Viewshed {
 
     /// Доля видимой площади круга. Шаг j - кольцо площадью
     /// пропорционально его радиусу.
+    pub fn shares_in_site(&self) -> Option<(f64,f64)> {
+        self.ring.as_ref()?;
+        let (_, grid) = raster(self, EARTH_RADIUS);
+        let mut total = 0;
+        let mut seen = 0;
+        let mut clear = 0;
+        for v in grid {
+            if v == 255 { continue; }
+            total += 1;
+            if v > 0 { seen += 1; }
+            if v == 1 || v == 2 { clear += 1; }
+        }
+        (total > 0).then(|| (f64::from(seen)/f64::from(total), f64::from(clear)/f64::from(total)))
+    }
+
     pub fn share(&self) -> f64 {
+        if self.ring.is_some() { return self.shares_in_site().map_or(0.,|s|s.0); }
         let weights: f64 = (1..=self.steps).map(|j| j as f64).sum();
         let seen: f64 = self.visible.iter().enumerate().filter(|(_, v)| **v).map(|(i, _)| (i % self.steps.max(1) + 1) as f64).sum();
         let total = weights * self.rays as f64;
@@ -195,7 +212,9 @@ impl Viewshed {
     /// Класс в точке: 255 вне круга, 2 - задета зона Френеля.
     pub fn classes(&self, points: &[(f64, f64)], radius: f64) -> Vec<u8> {
         let (rays, steps) = (self.rays.max(1) as i64, self.steps.max(1) as i64);
-        points.iter().map(|&(lat, lon)| {
+        let mask = self.ring.as_ref().map(|r|crate::site::inside(points,r));
+        points.iter().enumerate().map(|(i,&(lat, lon))| {
+            if mask.as_ref().is_some_and(|m|!m[i]) {return 255;}
             let (dist, az) = distance_bearing(self.lat, self.lon, lat, lon, radius);
             if dist > self.radius_m { return 255; }
             let ray = ((az / 360.0 * rays as f64).round_ties_even() as i64).rem_euclid(rays);
@@ -267,7 +286,7 @@ pub fn optical(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, p
             before = before.max(slope_ground);
         }
     }
-    Some(Viewshed { lat, lon, radius_m, step, rays, steps, visible, crowns, radio: None })
+    Some(Viewshed { lat, lon, radius_m, step, rays, steps, visible, crowns, ring: None, radio: None })
 }
 
 /// Тайлы зданий вокруг передатчика. При слишком большой рамке возвращает None.
@@ -426,7 +445,7 @@ pub fn radio_with_canopy(lat: f64, lon: f64, reach: f64, heights: Heights, roofs
         }
     }
     let visible = classes.iter().map(|&c| c != 0).collect();
-    Some(Viewshed { lat, lon, radius_m: reach, step, rays, steps, visible, crowns: None, radio: Some(classes) })
+    Some(Viewshed { lat, lon, radius_m: reach, step, rays, steps, visible, crowns: None, ring: None, radio: Some(classes) })
 }
 
 /// Видимость сеткой широт и долгот для GeoTIFF, `raster` модуля: байты -
