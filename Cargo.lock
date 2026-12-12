@@ -5084,6 +5084,7 @@ dependencies = [
  "sys-locale",
  "terrain",
  "tiny-skia",
+ "tiny_http",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

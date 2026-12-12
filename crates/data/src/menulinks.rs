@@ -26,9 +26,10 @@ pub const EXAMPLE: (&str, &str) = (
 );
 
 /// Google принимает широту первой, Яндекс — долготу.
-pub const PANORAMAS: [(&str, &str); 2] = [
+pub const PANORAMAS: [(&str, &str); 3] = [
     ("Google Street View", "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={lat},{lon}"),
     ("Yandex Panoramas", "https://yandex.com/maps/?ll={lon}%2C{lat}&panorama%5Bpoint%5D={lon}%2C{lat}&z=17"),
+    ("Mapillary", "https://www.mapillary.com/app/?lat={lat}&lng={lon}&z=17"),
 ];
 
 /// Готовые сайты окна списка: название по-русски и по-английски, адрес.

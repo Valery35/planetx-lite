@@ -77,3 +77,6 @@ workspace = true
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 wry = "0.58.2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tiny_http.workspace = true

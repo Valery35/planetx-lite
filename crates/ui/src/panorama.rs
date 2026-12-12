@@ -22,6 +22,57 @@ fn document(lat: f64, lon: f64, lang: Lang) -> String {
         .replace("__LANG__", if lang == Lang::RU { "ru" } else { "en" })
 }
 
+/// Отдаём только одну страницу, без ключей, только на этом компьютере.
+/// WebView сама передаёт адрес localhost при обращении к API.
+#[cfg(not(target_arch = "wasm32"))]
+fn local_page(html: String) -> Result<String, ()> {
+    use std::hash::{BuildHasher, RandomState};
+    use std::time::{Duration, Instant};
+    use tiny_http::{Header, Method, Response, Server};
+    let server = Server::http(("127.0.0.1", 0)).map_err(|_| ())?;
+    let host = format!(
+        "localhost:{}",
+        server.server_addr().to_ip().ok_or(())?.port()
+    );
+    let path = format!(
+        "/{:016x}{:016x}",
+        RandomState::new().hash_one(0),
+        RandomState::new().hash_one(1)
+    );
+    let url = format!("http://{host}{path}");
+    let mut response = Response::from_string(html);
+    for (name, value) in [
+        ("Content-Type", "text/html; charset=utf-8"),
+        ("Cache-Control", "no-store"),
+        ("Referrer-Policy", "origin"),
+        ("X-Frame-Options", "DENY"),
+    ] {
+        response.add_header(Header::from_bytes(name, value).map_err(|_| ())?);
+    }
+    std::thread::Builder::new()
+        .spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+                let Ok(Some(req)) = server.recv_timeout(left) else {
+                    break;
+                };
+                if req.method() == &Method::Get
+                    && req.url() == path
+                    && req
+                        .headers()
+                        .iter()
+                        .any(|h| h.field.equiv("Host") && h.value.as_str() == host)
+                {
+                    let _ = req.respond(response);
+                    break;
+                }
+                let _ = req.respond(Response::empty(404));
+            }
+        })
+        .map_err(|_| ())?;
+    Ok(url)
+}
+
 impl Viewer {
     pub fn request(&mut self, lat: f64, lon: f64) {
         if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
@@ -86,7 +137,7 @@ impl Viewer {
                 wry::WebViewBuilder::new()
                     .with_incognito(true)
                     .with_bounds(bounds)
-                    .with_html(document(lat, lon, lang))
+                    .with_url(local_page(document(lat, lon, lang))?)
                     .build_as_child(frame)
                     .map_err(|_| ())?,
             );
@@ -172,7 +223,7 @@ impl Viewer {
                 .stdin
                 .take()
                 .ok_or(())?
-                .write_all(document(lat, lon, lang).as_bytes())
+                .write_all(local_page(document(lat, lon, lang))?.as_bytes())
                 .map_err(|_| ())?;
             if let Some(mut old) = self.helper.replace(child) {
                 std::thread::spawn(move || {

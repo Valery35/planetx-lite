@@ -12,7 +12,9 @@ fn pair(name: &str, template: &str) -> (String, String) {
 
 #[test]
 fn panorama_coordinates() {
-    let [google, yandex] = ml::PANORAMAS;
+    let [google, yandex, mapillary] = ml::PANORAMAS;
+    let ural = ml::fill(mapillary.1, 56.8389, 60.6057, 12.0);
+    assert!(ural.is_ok_and(|url| url.contains("lat=56.838900&lng=60.605700&z=17")));
     let ny = ml::fill(google.1, 40.758, -73.9855, 12.0);
     assert!(ny.is_ok_and(|url| url.contains("map_action=pano&viewpoint=40.758000,-73.985500")));
     let moscow = ml::fill(yandex.1, 55.76508, 37.60545, 12.0);

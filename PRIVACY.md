@@ -120,7 +120,8 @@ IP-адрес (неотъемлемая часть любого подключе
 
 ## Optional panoramas
 
-Opening a panorama link sends the selected coordinates to Google or Yandex.
+Opening a panorama link sends the selected coordinates to Google, Yandex or Mapillary. MapillaryJS is loaded from jsDelivr.
+The Mapillary search sends a bounding box and the client token to Mapillary.
 The interactive viewer loads the selected provider's JavaScript and sends
 it your coordinates and the API key you enter for that provider. Provider
 terms, fees and restrictions apply. The viewer keeps keys in memory until

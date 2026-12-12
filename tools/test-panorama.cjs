@@ -22,8 +22,10 @@ const html=require('fs').readFileSync(require('node:path').join(__dirname,'../cr
    return route.fulfill({contentType:'application/javascript',body});
  });
  await p.goto('https://test.invalid/');
+ assert.equal(await p.inputValue('#service'),'yandex');
+ assert.match(await p.innerText('#status'),/test\.invalid/);
  const open=()=>p.click('button[type=submit]');
- await p.fill('#key','google-test');await open();
+ await p.selectOption('#service','google');await p.fill('#key','google-test');await open();
  await p.waitForFunction(()=>document.querySelector('output').innerText.includes('85°'),null,{timeout:4000});
  await p.selectOption('#radius','25');await open();
  await p.waitForFunction(()=>document.querySelector('#status').innerText.includes('нет'),null,{timeout:4000});
@@ -36,6 +38,43 @@ const html=require('fs').readFileSync(require('node:path').join(__dirname,'../cr
  await p.click('#forget');assert.equal(await p.inputValue('#key'),'');
  assert.equal(req.length,4);
  for(const u of req)assert.equal(u.searchParams.get('key')||u.searchParams.get('apikey'),u.hostname==='maps.googleapis.com'?'google-test':'yandex-test');
+ // Отдельный сценарий для Mapillary. Заменяем SDK, а запросы снимков
+ // проверяем с реальными координатами по обе стороны 180-го меридиана.
+ await p.unrouteAll();
+ const mapScript=`window.mapillary={Viewer:class{
+   async moveTo(id){if(id!=='closest')throw Error('wrong image')}
+   getPosition(){return {lat:0,lng:-179.99999}}
+   getBearing(){return 75}
+   resize(){}
+   on(){}
+ }}`;
+ const hash=require('node:crypto').createHash('sha384').update(mapScript).digest('base64');
+ const testPage=html.replace(/script.integrity='sha384-[^']+'/,"script.integrity='sha384-"+hash+"'");
+ const boxes=[];
+ await p.route('**/*',route=>{
+   const u=new URL(route.request().url());
+   if(u.hostname==='test.invalid')return route.fulfill({contentType:'text/html',body:testPage});
+   if(u.hostname==='cdn.jsdelivr.net'){
+     const css=u.pathname.endsWith('.css');
+     if(css)return route.abort();
+     return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/javascript',body:mapScript});
+   }
+   if(u.hostname!=='graph.mapillary.com')return route.abort();
+   assert.equal(route.request().headers().authorization,'OAuth map-test');
+   const bbox=u.searchParams.get('bbox').split(',').map(Number);
+   boxes.push(bbox);
+   const coords=bbox[0]===-180?[-179.99999,0]:[179.9996,0];
+   return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{data:[{
+     id:coords[0]<0?'closest':'farther',geometry:{coordinates:coords}
+   }]}});
+ });
+ await p.goto('https://test.invalid/');
+ await p.selectOption('#service','mapillary');
+ await p.evaluate(()=>movePanorama(0,179.99995));
+ await p.fill('#key','map-test');await open();
+ await p.waitForFunction(()=>document.querySelector('output').innerText.includes('75°'),null,{timeout:5000});
+ assert.equal(boxes.length,2);
+ assert.equal(boxes[0][2],180);assert.equal(boxes[1][0],-180);
  assert.deepEqual(errors,[]);
  console.log('OK',req.length);
  } finally {await b.close()}
