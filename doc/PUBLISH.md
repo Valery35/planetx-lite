@@ -90,6 +90,14 @@
 
 ## Журнал публикаций
 
+### PlanetX Lite 0.32.2 и RustPlanetX 0.8.2, 13 декабря 2026 года
+
+В [браузере](https://valery35.github.io/planetx-lite/) доступны высота растительности и кроны по CHMv2, сравнение двух лет и распознавание по образцам AlphaEarth. На участке 3 × 3 км в Екатеринбурге проверили сравнение 2017 и 2025 годов и классификацию по трём точкам на воде и трём на застройке. Исправили сдвиг карты после выбора образца.
+
+- [PlanetX Lite 0.32.2](https://github.com/Valery35/planetx-lite/releases/tag/v0.32.2) · [RustPlanetX 0.8.2](https://github.com/Valery35/rustplanetx/releases/tag/v0.8.2) · [заявка №135 в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/135). Проверены семь пакетов Lite и SHA256SUMS, общий пакет RustPlanetX и файлы для трёх платформ.
+- [Telegram, общий анонс Lite и RustPlanetX](https://t.me/qgis_isolines/271). В @rustgis отдельный пост не вышел. У бота нет доступа к каналу.
+- Анонсы веб-версии. [X](https://x.com/Valery35/status/2131895101014376616) · [Facebook](https://www.facebook.com/valery35/posts/pfbid02bJvsqCZ5N8rtvV6usfFPjK4d9GyEHKBDdQ9UYLMuBpgdnaE8H7CySYukhFe1bWVyl) · [LinkedIn](https://www.linkedin.com/feed/update/urn:li:share:7537660416206913536/) · [ВК](https://vk.ru/wall-241229428_91) · [Mastodon](https://en.osm.town/@Vaery35/117775944092799302)
+
 ### PlanetX 1.48.1, PlanetX Lite 0.32.1 и RustPlanetX 0.8.1, 12 декабря 2026 года
 
 В настольных версиях появились высота растительности и объёмные кроны CHMv2. В «Деревьях в 3D» можно задать радиус (по умолчанию 150 м), прямоугольник или многоугольник, настроить форму крон и просвет под ними. Кроны можно учитывать в видимости, тенях и инсоляции. Радиорежим включается в «Видимости». Добавлены панорамы Google, Яндекса и Mapillary.
