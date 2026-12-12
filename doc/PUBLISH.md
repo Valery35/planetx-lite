@@ -90,11 +90,12 @@
 
 ## Журнал публикаций
 
-### PlanetX 1.48.0, PlanetX Lite 0.32.1 и RustPlanetX 0.8.1, 12 декабря 2026 года
+### PlanetX 1.48.1, PlanetX Lite 0.32.1 и RustPlanetX 0.8.1, 12 декабря 2026 года
 
 В настольных версиях появились высота растительности и объёмные кроны CHMv2. В «Деревьях в 3D» можно задать радиус (по умолчанию 150 м), прямоугольник или многоугольник, настроить форму крон и просвет под ними. Кроны можно учитывать в видимости, тенях и инсоляции. Радиорежим включается в «Видимости». Добавлены панорамы Google, Яндекса и Mapillary.
 
-- [PlanetX для QGIS](https://github.com/Valery35/planetx/releases/tag/v1.48.0) опубликован на GitHub. Загрузка в каталог QGIS пока не подтверждена.
+- [PlanetX 1.48.1 для QGIS](https://github.com/Valery35/planetx/releases/tag/v1.48.1) и [каталог QGIS](https://plugins.qgis.org/plugins/planetx/version/1.48.1/). Каталог заблокировал 1.48.0 из-за двух публичных контрольных сумм Mapillary. В 1.48.1 их назначение указано для сканера. Критических замечаний нет. ZIP из каталога совпал с GitHub по SHA-256. На момент записи версия ожидает одобрения.
+- Анонсы CHMv2 и анализа участка [X](https://x.com/Valery35/status/2131811295548915951), [Facebook](https://www.facebook.com/valery35/posts/pfbid02AZ2ziXJHAVdZ1cLzVYQHcdmFfKPAnwdJ8quc3YpDWhGQqGgYTDteAhb3wLQa1yfMl), [LinkedIn](https://www.linkedin.com/feed/update/urn:li:share:7537577497337679872/), [ВК](https://vk.ru/wall-241229428_90), [Mastodon](https://en.osm.town/@Vaery35/117774639140421188), [Reddit r/QGIS](https://www.reddit.com/r/QGIS/comments/1yj9ujf/testing_a_qgis_viewshed_with_a_gap_under_the_tree/).
 - [PlanetX Lite](https://github.com/Valery35/planetx-lite/releases/tag/v0.32.1) и [веб-версия](https://valery35.github.io/planetx-lite/). В браузере CHMv2 недоступен. Семь пакетов сверены с SHA256SUMS. Замечания Clippy к тестам тега устранены в 5b57337, [полная проверка](https://github.com/Valery35/planetx-lite/actions/runs/48994221421) прошла.
 - [RustPlanetX](https://github.com/Valery35/rustplanetx/releases/tag/v0.8.1) и [заявка №133 в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/133). Исполняемые файлы в общем пакете совпадают с тремя платформенными сборками.
 - Telegram [PlanetX для QGIS](https://t.me/qgis_isolines/269) и [Lite и RustPlanetX](https://t.me/qgis_isolines/270).
