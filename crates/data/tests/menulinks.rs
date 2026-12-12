@@ -11,6 +11,15 @@ fn pair(name: &str, template: &str) -> (String, String) {
 }
 
 #[test]
+fn panorama_coordinates() {
+    let [google, yandex] = ml::PANORAMAS;
+    let ny = ml::fill(google.1, 40.758, -73.9855, 12.0);
+    assert!(ny.is_ok_and(|url| url.contains("map_action=pano&viewpoint=40.758000,-73.985500")));
+    let moscow = ml::fill(yandex.1, 55.76508, 37.60545, 12.0);
+    assert!(moscow.is_ok_and(|url| url.contains("panorama%5Bpoint%5D=37.605450%2C55.765080")));
+}
+
+#[test]
 fn presets_are_valid() {
     for (ru, _en, template) in PRESETS {
         assert_eq!(ml::check(ru, template), None, "{ru}");

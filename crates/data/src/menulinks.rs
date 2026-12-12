@@ -25,6 +25,12 @@ pub const EXAMPLE: (&str, &str) = (
     "https://embed.windy.com/embed.html?type=map&location=coordinates&metricTemp=%C2%B0C&metricWind=m%2Fs&overlay=temp&product=ecmwf&level=surface&zoom={zoom}&lat={lat}&lon={lon}&detailLat={lat}&detailLon={lon}&detail=true",
 );
 
+/// Google принимает широту первой, Яндекс — долготу.
+pub const PANORAMAS: [(&str, &str); 2] = [
+    ("Google Street View", "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={lat},{lon}"),
+    ("Yandex Panoramas", "https://yandex.com/maps/?ll={lon}%2C{lat}&panorama%5Bpoint%5D={lon}%2C{lat}&z=17"),
+];
+
 /// Готовые сайты окна списка: название по-русски и по-английски, адрес.
 /// Адреса - форматы ссылок из описаний сайтов. Названия сайтов - данные,
 /// а не строки интерфейса.

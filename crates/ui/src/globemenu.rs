@@ -316,6 +316,13 @@ impl GlobeMenu {
                         // и sheet_items модуля, только на Земле.
                         if self.earth {
                             ui.separator();
+                            ui.menu_button(tr(lang, "Panoramas"), |ui| {
+                                for (name, template) in data::menulinks::PANORAMAS {
+                                    if ui.button(tr(lang, name)).clicked() {
+                                        follow = Some(Choice::OpenLink(template.to_owned()));
+                                    }
+                                }
+                            });
                             ui.menu_button(tr(lang, "Open in browser"), |ui| {
                                 for (name, template) in &self.links {
                                     if ui.button(name.as_str()).clicked() {
