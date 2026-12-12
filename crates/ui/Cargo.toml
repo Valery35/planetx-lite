@@ -74,3 +74,6 @@ web-sys = { workspace = true, features = ["Blob", "Document", "Element", "HtmlAn
 
 [lints]
 workspace = true
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+wry = "0.58.2"

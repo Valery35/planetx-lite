@@ -117,3 +117,11 @@ IP-адрес (неотъемлемая часть любого подключе
 ## Контакты
 
 Валерий Хронусов — xbbster@gmail.com
+
+## Optional panoramas
+
+Opening a panorama link sends the selected coordinates to Google or Yandex.
+The interactive viewer loads the selected provider's JavaScript and sends
+it your coordinates and the API key you enter for that provider. Provider
+terms, fees and restrictions apply. The viewer keeps keys in memory until
+you close it or forget the key. Keys are not included in exported scenes.

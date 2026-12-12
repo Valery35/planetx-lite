@@ -192,3 +192,14 @@ Apache 2.0, файл [LICENSE](LICENSE). Правообладатель - ООО
 Лицензии зависимостей - файл `THIRD-PARTY-LICENSES.html` в каждом
 пакете выпуска. Источники данных и их условия - окно «Источники
 данных» программы.
+
+## Panoramas
+
+Right-click a point on Earth and choose **Panoramas**. The Google and
+Yandex links open in your browser without a key. For **Interactive viewer…**,
+select a provider, enter your own Maps JavaScript API key and choose a search
+radius. Click **Open**. Requests may incur charges. The selected provider
+receives the point and its key. Use **Forget key** or close the viewer to
+clear it. Restrictions on allowed websites may prevent desktop use.
+
+The desktop viewer requires WebView2 (Windows), WKWebView (macOS) or Python 3 with PyGObject, GTK 3 and WebKit2 4.1 (Linux).

@@ -44,6 +44,7 @@ pub enum Choice {
     SheetsWindow,
     /// Свой пункт «Открыть в браузере»: адрес-шаблон.
     OpenLink(String),
+    InteractivePanorama,
     /// «Добавить или изменить сайты…».
     EditLinks,
     /// «Видимость…».
@@ -321,6 +322,10 @@ impl GlobeMenu {
                                     if ui.button(tr(lang, name)).clicked() {
                                         follow = Some(Choice::OpenLink(template.to_owned()));
                                     }
+                                }
+                                ui.separator();
+                                if ui.button(tr(lang, "Interactive viewer…")).clicked() {
+                                    follow = Some(Choice::InteractivePanorama);
                                 }
                             });
                             ui.menu_button(tr(lang, "Open in browser"), |ui| {

@@ -426,6 +426,7 @@ pub struct LiteApp {
     /// Окно «Номенклатура листа».
     sheets_window: Option<crate::sheets::SheetsWindow>,
     /// Окно «Сайты меню «Открыть в браузере»».
+    panorama: crate::panorama::Viewer,
     links_window: Option<crate::menulinks::LinksWindow>,
     /// Окна и слои «Видимость» и «Инсоляция».
     viewshed: Option<crate::pointcalc::Calc>,
@@ -1302,6 +1303,7 @@ impl LiteApp {
             own_dialog: None,
             own_caps: None,
             sheets_window: None,
+            panorama: Default::default(),
             links_window: None,
             viewshed: None,
             insolation: None,
@@ -2051,6 +2053,12 @@ impl LiteApp {
                 if let Some((lat, lon)) = point {
                     let place = self.point_text(lat, lon, None, 6);
                     self.sheets_window = Some(crate::sheets::SheetsWindow::new(self.lang, lat, lon, place));
+                }
+            }
+            Choice::InteractivePanorama => {
+                if let Some((lat, lon)) = point {
+                    self.panorama.request(lat, lon);
+                    ctx.request_repaint();
                 }
             }
             Choice::OpenLink(template) => {
@@ -3988,6 +3996,9 @@ impl eframe::App for LiteApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
+        if self.panorama.draw(ui, _frame, self.lang, self.planet.earth).is_err() {
+            self.open_message = Some(tr(self.lang, "Viewer unavailable. Open the panorama by link.").to_owned());
+        }
         self.restore_my_layers();
         self.restore_addins();
         // Файлы «Моих слоёв» на диске изменились - строки «Обновить».

@@ -9,6 +9,7 @@
 
 #[cfg(feature = "addins")]
 pub mod addins;
+mod panorama;
 pub mod aefcalc;
 pub mod aefclass;
 pub mod aefread;
