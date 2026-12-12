@@ -177,28 +177,30 @@ fn radio_frequency_and_off_axis_building() -> Result<(), &'static str> {
 }
 
 #[test]
-fn canopy_gap() {
+fn canopy_gap() -> Result<(), &'static str> {
     use data::viewshed as radio;
     let params = radio::Params { observer: 2., target: 2., ..Default::default() };
     let ground = |points: &[(f64, f64)]| vec![0.; points.len()];
     let trees = |points: &[(f64, f64)]| points.iter().map(|p| if p.0 > 0.0004 && p.0 < 0.0006 {15.} else {0.}).collect();
     for (low, expected) in [(0., 3), (6., 1)] {
-        let result = radio::radio_with_canopy(0., 0., 120., &ground, None, &params, 5800., Some((&trees, low))).unwrap();
-        assert_eq!(result.radio.unwrap()[radio::RADIO_STEPS-1], expected);
+        let result = radio::radio_with_canopy(0., 0., 120., &ground, None, &params, 5800., Some((&trees, low))).ok_or("missing canopy_gap result")?;
+        assert_eq!(result.radio.ok_or("missing canopy_gap result")?[radio::RADIO_STEPS-1], expected);
     }
+    Ok(())
 }
 
 #[test]
-fn optical_gap() {
+fn optical_gap() -> Result<(), &'static str> {
     use data::viewshed as radio;
     let params = radio::Params { observer: 2., target: 2., ..Default::default() };
     let ground = |points: &[(f64, f64)]| vec![0.; points.len()];
     let trees = |points: &[(f64, f64)]| points.iter().map(|p| if p.0 > 0.0004 && p.0 < 0.0006 {15.} else {0.}).collect();
     for (low, expected) in [(0., true), (6., false)] {
-        let v = radio::optical(0., 0., 120., 2., &ground, &params, Some((&trees, low))).unwrap();
+        let v = radio::optical(0., 0., 120., 2., &ground, &params, Some((&trees, low))).ok_or("missing optical_gap result")?;
         assert!(v.radio.is_none());
-        let mask = v.crowns.unwrap();
+        let mask = v.crowns.ok_or("missing optical_gap result")?;
         assert_eq!(mask[v.steps-1], expected);
         assert!(!mask[0]);
     }
+    Ok(())
 }

@@ -654,13 +654,13 @@ fn mesh(
 mod tests {
     use super::*;
     #[test]
-    fn canopy_shapes() {
+    fn canopy_shapes() -> Result<(), &'static str> {
         let k = (16, 43802, 20129);
         let mut b = HashMap::new();
         b.insert(k, vec![10; 512 * 512]);
         let ground = |p: &[(f64, f64)]| vec![200.; p.len()];
         for center in [None, Some(Site::new(56.845, 60.614))] {
-            let m = mesh(k, &b, &ground, center, None).unwrap();
+            let m = mesh(k, &b, &ground, center, None).ok_or("missing canopy_shapes result")?;
             assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()));
         }
         let mut site = Site::new(56.845, 60.614);
@@ -676,11 +676,12 @@ mod tests {
         site.low = 10.;
         assert!(mesh(k, &b, &ground, Some(site), None).is_none());
         assert_eq!(&picture(&b[&k])[..4], &[61, 164, 108, 255]);
+        Ok(())
     }
     #[test]
     #[ignore]
     #[cfg(not(target_arch = "wasm32"))]
-    fn live_canopy() {
+    fn live_canopy() -> Result<(), &'static str> {
         let request = |limit: u64| -> Request {
             Box::new(net::native::Requests::with_limit(
                 std::sync::Arc::new(|| {}),
@@ -701,11 +702,12 @@ mod tests {
         println!(
             "heights {} {}",
             data.iter().map(|&x| u64::from(x)).sum::<u64>(),
-            data.iter().max().unwrap()
+            data.iter().max().ok_or("missing live_canopy result")?
         );
         assert_eq!(data.iter().map(|&h| u64::from(h)).sum::<u64>(), 1188589);
         if let Ok(path) = std::env::var("PLANETX_CHMV2_REFERENCE") {
-            assert_eq!(data.as_slice(), std::fs::read(path).unwrap().as_slice());
+            assert_eq!(data.as_slice(), std::fs::read(path).map_err(|_| "cannot read reference")?.as_slice());
         }
+        Ok(())
     }
 }
