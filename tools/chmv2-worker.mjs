@@ -19,9 +19,14 @@ export default {
     if (!match) return error(416);
     const start = Number(match[1]), end = Number(match[2]);
     if (end < start || end - start >= 1048576) return error(416);
-    const data = await fetch(base + pathname.slice(1), {
-      headers: {Range: range}, redirect: "error"
-    });
+    let data;
+    try {
+      data = await fetch(base + pathname.slice(1), {
+        headers: {Range: range}, redirect: "manual"
+      });
+    } catch {
+      return error(502);
+    }
     const got = data.headers.get("Content-Range") || "";
     if (data.status !== 206 || !got.startsWith(`bytes ${start}-${end}/`)) {
       await data.body?.cancel();

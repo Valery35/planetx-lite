@@ -11,4 +11,4 @@ jobs = 3
 
 [env]
 # Адрес обработчика для браузера. Пустое значение скрывает слои CHMv2.
-PLANETX_CHMV2_ROOT = ""
+PLANETX_CHMV2_ROOT = "https://planetx-chmv2.xbbster.workers.dev"

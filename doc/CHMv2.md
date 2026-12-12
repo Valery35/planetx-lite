@@ -41,6 +41,7 @@ CHMv2 даёт высоту верха. Просвет задаёте вы. Ес
 
 ## Браузер
 
+В [веб-версии Lite](https://valery35.github.io/planetx-lite/) слои CHMv2 используют Cloudflare Workers.
 Хранилище AWS не выдаёт заголовок Access-Control-Allow-Origin.
 Серверный обработчик tools/chmv2-worker.mjs принимает запросы Range
 до 1 МиБ к файлам CHMv2. Для отдельной веб-сборки задайте переменную
