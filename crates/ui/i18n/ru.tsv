@@ -2778,3 +2778,5 @@ Site beyond 100 km from point.	Участок дальше 100 км от точ�
 No grid points in the area.	В участке нет узлов.
 {share} of the site is visible. Grid step: {step} m.	Видно {share} площади участка. Шаг расчёта {step} м.
 Visibility and radio visibility in a circle or polygon.	Видимость и радиовидимость в круге или многоугольнике.
+{share} of the circle area is visible. The computation step is {step} m.	Видно {share} площади круга. Шаг расчёта {step} м.
+What is seen from the point in a circle of the given radius.	Что видно из точки в круге заданного радиуса.
