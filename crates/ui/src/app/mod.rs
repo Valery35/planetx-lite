@@ -2089,12 +2089,7 @@ impl LiteApp {
                 self.open_message = Some(tr(self.lang, "Contours of the view are built: the heights are loaded first.").to_string());
             }
             Choice::Trees => {
-                if let Some((lat, lon)) = point && let Some(i) = crate::maps::index("chmv2_3d") {
-                    self.set_extra(crate::layers::Extra::Map(i), true);
-                    self.canopy.local = Some((lat, lon));
-                    self.canopy.reset();
-                    self.nav.show(Pose::new(lat, lon, 360., 0., 52.));
-                }
+                self.canopy.draft = point.map(|(lat,lon)| crate::canopy::Site::new(lat,lon));
             }
             Choice::Viewshed | Choice::RadioVisibility | Choice::Insolation | Choice::Shadows => {
                 let Some((lat, lon)) = point else {
@@ -4008,6 +4003,14 @@ impl eframe::App for LiteApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if let Some(site) = self.canopy.edit(&ctx, self.lang)
+            && let Some(i) = crate::maps::index("chmv2_3d")
+        {
+            self.set_extra(crate::layers::Extra::Map(i), true);
+            self.canopy.local = Some(site);
+            self.canopy.reset();
+            self.nav.show(Pose::new(site.lat, site.lon, (site.reach()*2.4).max(80.), 0., 52.));
+        }
         let now = ctx.input(|i| i.time);
         if self.panorama.draw(ui, _frame, self.lang, self.planet.earth).is_err() {
             self.open_message = Some(tr(self.lang, "Viewer unavailable. Open the panorama by link.").to_owned());

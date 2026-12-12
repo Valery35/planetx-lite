@@ -2,6 +2,7 @@
 //! CHMv2 · WRI / Meta. Исходные блоки по 512 пикселей с AWS.
 use crate::cogread::HeaderRead;
 use data::cog::{self, CogHeader};
+use eframe::egui;
 use globe_core::lod::TileKey;
 use std::{
     collections::{HashMap, HashSet},
@@ -26,6 +27,135 @@ struct Read {
     index: usize,
     len: usize,
 }
+use crate::i18n::{Lang, tr};
+
+#[derive(Clone, Copy)]
+pub struct Site {
+    pub lat: f64,
+    pub lon: f64,
+    rect: bool,
+    radius: f64,
+    width: f64,
+    length: f64,
+    low: f64,
+    cone: bool,
+    scale: f64,
+}
+
+impl Site {
+    pub fn new(lat: f64, lon: f64) -> Self {
+        Self {
+            lat,
+            lon,
+            rect: false,
+            radius: 150.,
+            width: 300.,
+            length: 300.,
+            low: 2.,
+            cone: false,
+            scale: 100.,
+        }
+    }
+    pub fn reach(self) -> f64 {
+        if self.rect {
+            self.width.max(self.length) / 2.
+        } else {
+            self.radius
+        }
+    }
+    fn contains(self, u: f64, v: f64) -> bool {
+        let x =
+            ((v - self.lon + 180.).rem_euclid(360.) - 180.) * self.lat.to_radians().cos() * 111320.;
+        let y = (u - self.lat) * 111320.;
+        if self.rect {
+            x.abs() <= self.width / 2. && y.abs() <= self.length / 2.
+        } else {
+            x.hypot(y) <= self.radius
+        }
+    }
+    fn dialog(&mut self, ctx: &egui::Context, lang: Lang) -> Option<bool> {
+        let mut open = true;
+        let mut action = None;
+        egui::Window::new(tr(lang, "3D trees…"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(380.)
+            .show(ctx, |ui| {
+                ui.label(format!("{:.5}°, {:.5}° · CHMv2", self.lat, self.lon));
+                ui.separator();
+                egui::Grid::new("tree-site")
+                    .spacing([14., 8.])
+                    .show(ui, |ui| {
+                        ui.label(tr(lang, "Plot geometry"));
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut self.rect, false, tr(lang, "Circle"));
+                            ui.selectable_value(&mut self.rect, true, tr(lang, "Rectangle"));
+                        });
+                        ui.end_row();
+                        let field =
+                            |ui: &mut egui::Ui, title, value: &mut f64, min: f64, max: f64| {
+                                ui.label(tr(lang, title));
+                                ui.add(
+                                    egui::DragValue::new(value)
+                                        .range(min..=max)
+                                        .speed(if min == 0. { 0.1 } else { 1. })
+                                        .suffix(tr(lang, " m")),
+                                );
+                                ui.end_row();
+                            };
+                        if self.rect {
+                            field(ui, "East–west width", &mut self.width, 20., 2000.);
+                            field(ui, "North–south length", &mut self.length, 20., 2000.);
+                        } else {
+                            field(ui, "Radius", &mut self.radius, 10., 1000.);
+                        }
+                        ui.label(tr(lang, "Crown shape"));
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut self.cone, false, tr(lang, "Rounded"));
+                            ui.selectable_value(&mut self.cone, true, tr(lang, "Conical"));
+                        });
+                        ui.end_row();
+                        field(ui, "Assumed crown base", &mut self.low, 0., 100.);
+                        ui.label(tr(lang, "Crown width, % of estimate"));
+                        ui.add(
+                            egui::DragValue::new(&mut self.scale)
+                                .range(25.0..=200.0)
+                                .suffix(" %"),
+                        );
+                        ui.end_row();
+                    });
+                ui.weak(tr(
+                    lang,
+                    "Trees at or below the assumed crown base are skipped.",
+                ));
+                let valid = area(self.lat, self.lon, self.reach()).is_some();
+                if !valid {
+                    ui.label(tr(lang, "Reduce the site or move closer to the equator."));
+                }
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(valid, egui::Button::new(tr(lang, "Build")))
+                        .clicked()
+                    {
+                        action = Some(true);
+                    }
+                    if ui.button(tr(lang, "Cancel")).clicked() {
+                        action = Some(false);
+                    }
+                });
+            });
+        if open { action } else { Some(false) }
+    }
+}
+
+impl Canopy {
+    pub fn edit(&mut self, ctx: &egui::Context, lang: Lang) -> Option<Site> {
+        let accept = self.draft.as_mut()?.dialog(ctx, lang)?;
+        self.draft.take().filter(|_| accept)
+    }
+}
+
 #[derive(Default)]
 pub struct Canopy {
     headers: HashMap<String, HeaderRead>,
@@ -33,7 +163,8 @@ pub struct Canopy {
     pub blocks: HashMap<TileKey, Vec<u8>>,
     failed: HashSet<TileKey>,
     shown: HashMap<TileKey, (u64, u16)>,
-    pub local: Option<(f64, f64)>,
+    pub draft: Option<Site>,
+    pub local: Option<Site>,
     pub active: bool,
     pub crowns: bool,
 }
@@ -227,7 +358,9 @@ impl Canopy {
     ) -> Vec<(TileKey, Option<Vec<u8>>)> {
         let mut visible = HashSet::new();
         if self.crowns {
-            let area = self.local.and_then(|(lat, lon)| area(lat, lon, 150.));
+            let area = self
+                .local
+                .and_then(|site| area(site.lat, site.lon, site.reach()));
             for &(z, x, y) in draw {
                 if z >= 16 {
                     let key = (16, x >> (z - 16), y >> (z - 16));
@@ -303,7 +436,7 @@ fn mesh(
     k: TileKey,
     blocks: &HashMap<TileKey, Vec<u8>>,
     heights: data::viewshed::Heights,
-    local: Option<(f64, f64)>,
+    local: Option<Site>,
 ) -> Option<render::SubMesh> {
     use globe_core::{DVec3, ellipsoid::Ellipsoid};
     let earth = Ellipsoid::wgs84();
@@ -328,7 +461,7 @@ fn mesh(
             color: c,
         })
     };
-    if let Some((lat, lon)) = local {
+    if let Some(site) = local {
         let mut points = vec![];
         let mut sizes = vec![];
         let raw = &blocks[&k];
@@ -347,11 +480,7 @@ fn mesh(
                     continue;
                 }
                 let (u, v) = coords((best.1 as f64 + 0.5) / 512., (best.2 as f64 + 0.5) / 512.);
-                if (u - lat)
-                    .hypot(((v - lon + 180.).rem_euclid(360.) - 180.) * lat.to_radians().cos())
-                    * 111320.
-                    <= 150.
-                {
+                if f64::from(best.0) > site.low && site.contains(u, v) {
                     points.push((u, v));
                     sizes.push(best.0);
                 }
@@ -366,13 +495,18 @@ fn mesh(
             let up = earth.geodetic_to_ecef(u, v, g + 1.) - p;
             let east = DVec3::Z.cross(up).normalize();
             let north = up.cross(east);
-            let width = (h as f64 * 0.22).min(4.18 * u.to_radians().cos());
+            let width = (h as f64 * 0.22).min(4.18 * u.to_radians().cos()) * site.scale / 100.;
+            let bottom = site.low / f64::from(h);
+            let level = |t: f64| bottom + (1. - bottom) * t;
+            let crown = if site.cone {
+                [(0., bottom), (1., level(0.06)), (0., 1.)]
+            } else {
+                [(0., bottom), (0.8, level(0.18)), (1., level(0.48))]
+            };
+            let rounded = [crown[0], crown[1], crown[2], (0.7, level(0.84)), (0., 1.)];
             for (rings, c) in [
-                (&[(0.09, 0.), (0.06, 0.62)][..], [101, 76, 46, 255]),
-                (
-                    &[(0., 0.38), (0.8, 0.49), (1., 0.68), (0.7, 0.9), (0., 1.)][..],
-                    color(h),
-                ),
+                (&[(0.09, 0.), (0.06, level(0.38))][..], [101, 76, 46, 255]),
+                (if site.cone { &crown[..] } else { &rounded[..] }, color(h)),
             ] {
                 for (r, &(w, z)) in rings.iter().enumerate() {
                     for i in 0..8 {
@@ -380,7 +514,7 @@ fn mesh(
                         let d = east * t + north * s;
                         vertex(
                             p + up * h as f64 * z + d * w * width,
-                            (d * w + up * (z - 0.65)).normalize(),
+                            (d * w + up * (z - level(0.45))).normalize(),
                             c,
                         );
                         if r > 0 {
@@ -459,10 +593,22 @@ mod tests {
         let mut b = HashMap::new();
         b.insert(k, vec![10; 512 * 512]);
         let ground = |p: &[(f64, f64)]| vec![200.; p.len()];
-        for center in [None, Some((56.845, 60.614))] {
+        for center in [None, Some(Site::new(56.845, 60.614))] {
             let m = mesh(k, &b, &ground, center).unwrap();
             assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()));
         }
+        let mut site = Site::new(56.845, 60.614);
+        assert_eq!(site.reach(), 150.);
+        site.rect = true;
+        site.width = 60.;
+        site.length = 100.;
+        site.cone = true;
+        site.low = 6.;
+        assert!(site.contains(site.lat + 0.0004, site.lon));
+        assert!(!site.contains(site.lat, site.lon + 0.0006));
+        assert!(mesh(k, &b, &ground, Some(site)).is_some());
+        site.low = 10.;
+        assert!(mesh(k, &b, &ground, Some(site)).is_none());
         assert_eq!(&picture(&b[&k])[..4], &[61, 164, 108, 255]);
     }
     #[test]

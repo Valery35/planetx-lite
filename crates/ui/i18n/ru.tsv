@@ -2753,7 +2753,7 @@ Interactive viewer…	Интерактивный просмотр…
 Viewer unavailable. Open the panorama by link.	Просмотр недоступен. Откройте панораму по ссылке.
 Canopy height · CHMv2	Высота растительности · CHMv2
 3D canopy · CHMv2	Кроны в 3D · CHMv2
-3D trees within 150 m	Деревья в 3D в радиусе 150 м
+3D trees…	Деревья в 3D…
 Illustrative trees from CHMv2.	Условные деревья по CHMv2.
 Estimated vegetation height in metres. Zoom in to a neighbourhood.	Оценка высоты растительности в метрах. Приблизьте вид до квартала.
 Tilt the globe at street level. Trunk positions are unknown.	Приблизьте и наклоните глобус. Положение стволов неизвестно.
@@ -2768,3 +2768,13 @@ Crown shadow	Тень от крон
 Purple indicates crown shadows.	Фиолетовый — тень от крон.
 Crowns within 150 m of each node are opaque above {h} m.	Кроны до 150 м от узла считаются непрозрачными от {h} м.
 Visible without crown overlap: {share}.	Без пересечения с кронами видно {share}.
+Rectangle	Прямоугольник
+East–west width	Ширина с запада на восток
+North–south length	Длина с юга на север
+Crown shape	Форма кроны
+Rounded	Округлая
+Conical	Коническая
+Crown width, % of estimate	Ширина кроны, % от расчётной
+Trees at or below the assumed crown base are skipped.	Деревья ниже заданного просвета или равные ему пропускаются.
+Reduce the site or move closer to the equator.	Уменьшите участок или выберите точку ближе к экватору.
+Plot geometry	Геометрия участка
