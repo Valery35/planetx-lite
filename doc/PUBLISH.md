@@ -90,6 +90,18 @@
 
 ## Журнал публикаций
 
+### Общий выпуск руководств, 13 декабря 2026 года
+
+[Выпуск на GitHub](https://github.com/Valery35/Valery35/releases/tag/manuals-2026-12-13) · [Комплект PDF и HTML](https://github.com/Valery35/Valery35/releases/download/manuals-2026-12-13/InformPP-GIS-Manuals-2026-12-13.zip)
+
+13 вариантов программ, 13 русских и 12 английских руководств. К существующим выпускам добавлены PDF. Файлы программ и номера версий сохранены.
+
+[VK](https://vk.ru/wall-241229428_92) · [Mastodon](https://en.osm.town/@Vaery35/117776469438005681) · [X](https://x.com/Valery35/status/2131928284867052014) · [Facebook](https://www.facebook.com/valery35/posts/pfbid036N3NWN7a7KupTTgXxPSyTRpkXcHL1h4Q2GKUAxy8srP2hiEe1WcFYWXzcY7sCPsjl) · [Telegram](https://t.me/qgis_isolines/272) · [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7537693988284461057/)
+
+Telegram @rustgis не принял анонс. Бот не входит в канал.
+
+- PlanetX-Lite 0.32.2 · [PDF RU](https://github.com/Valery35/planetx-lite/releases/download/v0.32.2/PlanetX-Lite.pdf) · [PDF EN](https://github.com/Valery35/planetx-lite/releases/download/v0.32.2/PlanetX-Lite_en.pdf)
+
 ### PlanetX Lite 0.32.2 и RustPlanetX 0.8.2, 13 декабря 2026 года
 
 В [браузере](https://valery35.github.io/planetx-lite/) доступны высота растительности и кроны по CHMv2, сравнение двух лет и распознавание по образцам AlphaEarth. На участке 3 × 3 км в Екатеринбурге проверили сравнение 2017 и 2025 годов и классификацию по трём точкам на воде и трём на застройке. Исправили сдвиг карты после выбора образца.
