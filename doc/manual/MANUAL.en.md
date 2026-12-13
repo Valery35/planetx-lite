@@ -20,6 +20,8 @@ program as a web page, on phones too.
 - [Imagery archive and comparison](#imagery-archive-and-comparison)
 - [Add-ins](#add-ins)
 - [Globe menu](#globe-menu)
+- [Globe walkthrough](#globe-walkthrough)
+
 - [Recognition](#recognition)
 - [Tracing and object extraction](#tracing-and-object-extraction)
 - [Drawing and editing](#drawing-and-editing)
@@ -430,6 +432,42 @@ the layers, the right button on the chart sets a color, the section is
 saved as a picture and a CSV table. Model section wall puts a wall along
 the path on the globe, Model cut cuts the model by a polygon. Choosing
 the item again removes them.
+
+## Globe walkthrough
+
+**Weather stations.** Open **Add data → Earth now → Weather → Weather stations**. Select a station at an airport to see the station code, observation time in UTC, temperature, wind and original METAR report. Compare observation times before comparing conditions at two airports. Browser observations come through a mirror and may be delayed.
+
+### Map a pond with six samples
+
+1. Open [central Yekaterinburg](https://valery35.github.io/planetx-lite/?pose=56.845,60.614,2900,0,0,0). Under **Area analysis**, choose **Recognition**, your own samples and AlphaEarth.
+2. Choose 2025 and a 3 km square. Place three samples of the first class on built-up land and three of the second on water, away from the shore.
+3. Select **Build**. Compare the City Pond shoreline with the imagery. Check locations away from the samples. The percentages describe area, not accuracy.
+4. To compare years, open **Changes of the terrain** and select 2017 and 2025. A high score indicates a change in features. Compare the imagery to investigate its cause.
+
+![City Pond in blue and the other class in green. The example uses the Russian interface.](images/alphaearth-2025.jpg)
+
+### 3D trees and canopy height
+
+Zoom in on a road and open **Add data → Earth and life**. Turn on the CHMv2 vegetation height layer. Colours indicate height above ground in metres. Zero values are transparent. The 3D crowns layer shows the canopy surface. Both layers can be visible together.
+
+**Inspect individual trees**
+
+1. Right-click the road and choose **3D trees** under area analysis.
+2. Start with the default 150 m circle. Choose a rectangle for a city block or draw a polygon along the road.
+3. Choose rounded or conical crowns. A width of 100% keeps the estimated width. Set the assumed crown base above ground. This dialog starts at 2 m.
+4. Select **Build** and tilt the view to inspect the gap under the branches.
+
+**Where did the continuous canopy go?** The surface and local trees share the same CHMv2 3D crowns entry. Building closes the dialog and switches the layer to local trees. Building another site replaces the previous one. Turn the layer off and on again to restore the continuous surface. Local trees do not create a separate results group.
+
+**Viewsheds, shadows and sunlight.** In each analysis dialog, enable CHMv2 crowns separately and set the assumed crown base. Compare the same area with and without crowns. Try 0 m and 3 m to see how clearance affects the result. Solar calculations include crowns within 150 m of each sample.
+
+Use a bare-earth elevation model. CHMv2 estimates vegetation height from imagery. Trunk locations, branch clearance and foliage density are assumptions. This model cannot predict which tree will fall onto a road.
+
+Data from [CHMv2, WRI and Meta, CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-forestsv2/).
+
+### Street imagery at a point
+
+Right-click a street and open **Panoramas**. Choose Google Street View, Yandex Panoramas or Mapillary. Follow the link without a key, or supply your own provider key or Mapillary token for the embedded viewer. Yandex requires a JavaScript API key. If there is no coverage at the selected point, try a nearby junction. Check the camera location and capture date before comparing with the globe.
 
 ## Recognition
 
