@@ -2,8 +2,8 @@
 // Copyright (C) 2026 ООО «Информ++». Лицензия Apache 2.0.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Облако точек LAS, LAZ или COPC из байтов файла. Свой разбор без
-//! terrio, разжатие LAZ - крейт `laz`.
+//! Облако точек LAS, LAZ или COPC из байтов файла. Для NAD83(CSRS)
+//! используется terrio-crs, разжатие LAZ - крейт `laz`.
 //!
 //! Точки пересчитываются в широту и долготу WGS84 ([`crate::proj`]),
 //! высота - в метры (в системе облака футы - умножение на длину фута).
@@ -327,6 +327,7 @@ fn crs_of(vlrs: &[(String, u16, &[u8])]) -> Result<Crs, String> {
 struct Collect<'a> {
     h: &'a Header,
     crs: &'a Crs,
+    datum: Option<terrio_crs::Transformer>,
     points: Vec<[f64; 3]>,
     /// Каналы цвета (16 бит) или класс.
     raw: Vec<([u16; 3], u8)>,
@@ -338,7 +339,11 @@ impl Collect<'_> {
         let x = f64::from(i32_at(rec, 0)) * self.h.scale[0] + self.h.offset[0];
         let y = f64::from(i32_at(rec, 4)) * self.h.scale[1] + self.h.offset[1];
         let z = f64::from(i32_at(rec, 8)) * self.h.scale[2] + self.h.offset[2];
-        let Some((lat, lon)) = self.crs.to_lat_lon(x, y) else {
+        let position = match &self.datum {
+            Some(t) => t.transform(x, y).ok().map(|(lon, lat)| (lat, lon)),
+            None => self.crs.to_lat_lon(x, y),
+        };
+        let Some((lat, lon)) = position.filter(|(lat, lon)| lat.abs() <= 90.0 && lon.abs() <= 180.0) else {
             return;
         };
         let z = z * self.crs.vertical_unit;
@@ -435,7 +440,12 @@ fn read_inner(file: &Store, max_points: usize, sparse: bool) -> Result<Cloud, St
         }
     }
     let crs = crs_of(&all)?;
-    let mut out = Collect { h: &h, crs: &crs, points: Vec::new(), raw: Vec::new() };
+    // NAD83(CSRS) requires a datum transformation as well as inverse UTM.
+    let datum = match crs.epsg {
+        Some(code @ (2955..=2962 | 3154..=3160 | 3761)) => Some(csrs_to_wgs84(code)?),
+        _ => None,
+    };
+    let mut out = Collect { datum, h: &h, crs: &crs, points: Vec::new(), raw: Vec::new() };
     match (copc, &laz_vlr) {
         (Some(info), Some(vlr)) => copc_points(file, &h, info, vlr, max_points, &mut out)?,
         _ if sparse => return Err("облако по сети - только COPC".into()),
@@ -679,4 +689,18 @@ impl SparseCloud {
     pub fn fetched(&self) -> (u64, u64) {
         (self.file.fetched, self.file.inserts)
     }
+}
+
+fn csrs_to_wgs84(code: u32) -> Result<terrio_crs::Transformer, String> {
+    use terrio_crs::{SpatialRef, Transformer};
+    let src = SpatialRef::from_epsg(code).map_err(|e| e.to_string())?;
+    let dst = SpatialRef::from_epsg(4326).map_err(|e| e.to_string())?;
+    Transformer::new(&src, &dst).map_err(|e| e.to_string())
+}
+
+#[test]
+fn columbia_corner_matches_gdal() -> Result<(), String> {
+    let (lon, lat) = csrs_to_wgs84(2955)?.transform(580000., 5568000.).map_err(|e| e.to_string())?;
+    assert!((lon + 115.87769417756348).abs() < 1e-7 && (lat - 50.25873068930419).abs() < 1e-7, "{lon} {lat}");
+    Ok(())
 }

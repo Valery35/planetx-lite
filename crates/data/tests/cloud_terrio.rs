@@ -89,6 +89,9 @@ fn compare(path: &str, ordered: bool) {
     assert!(shift[0].abs() < 2e-5 && shift[1].abs() < 3e-5, "{name}: {shift:?}");
     // Высота в футах: американский фут против международного - 2·10⁻⁶.
     assert!((ma[2] - mb[2]).abs() < 1e-3 + 1e-5 * mb[2].abs(), "{name}: {ma:?} {mb:?}");
+    if ours.epsg == Some(2955) {
+        assert!(shift[0].abs() < 1e-8 && shift[1].abs() < 1e-8, "{shift:?}");
+    }
     let mut shifted = theirs.clone();
     for p in &mut shifted.points {
         p[0] += shift[0];
