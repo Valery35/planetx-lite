@@ -533,6 +533,19 @@ enum Signal {
     Gone,
 }
 
+fn point_display(p: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let shape = match p["display"].as_str() {
+        Some("Clusters") => "cluster",
+        Some("Displacement") => "displacement",
+        Some("Original points") => "none",
+        _ => return Err("Choose a display mode".into()),
+    };
+    if !p["layer"].is_u64() && p["layer"].as_str().is_none_or(|s| s.trim().is_empty()) {
+        return Err("Choose a point layer".into());
+    }
+    Ok(serde_json::json!({"layer":p["layer"], "shape":shape}))
+}
+
 /// Строка RustGIS в сессии: сигнал потоку связи и ответ RustGIS, если
 /// это команда. Строка считается враждебной: не JSON - пропуск.
 fn session_line(line: &str) -> (Option<Signal>, Option<serde_json::Value>) {
@@ -545,7 +558,7 @@ fn session_line(line: &str) -> (Option<Signal>, Option<serde_json::Value>) {
         return match request["id"].as_str().unwrap_or("") {
             "globe" => (Some(Signal::Raise), Some(serde_json::json!({"ok": {"started": true, "session": true}, "id": id}))),
             // Команды глобусу отвечает окно, когда выполнит их.
-            name @ ("fly" | "layout") => (Some(Signal::Command { id, name: name.to_string(), params: request["params"].clone() }), None),
+            name @ ("fly" | "layout" | "point-display") => (Some(Signal::Command { id, name: name.to_string(), params: request["params"].clone() }), None),
             other => (None, Some(serde_json::json!({"error": format!("PlanetX: no command '{other}'"), "id": id}))),
         };
     }
@@ -1136,6 +1149,15 @@ fn serve(s: &mut dyn Channel, asks: &Receiver<Ask>, stop: &AtomicBool, tell: &dy
             }
         }
         for n in s.news() {
+            if let News::Command { id, name, params, .. } = &n
+                && name == "point-display"
+            {
+                let result = point_display(params)
+                    .and_then(|p| s.command("layer.aggregation", p))
+                    .map(serde_json::Value::String);
+                s.answer(id, result)?;
+                continue;
+            }
             if let News::Command { id, .. } = &n {
                 waiting.push((id.clone(), web_time::Instant::now()));
             }
@@ -1637,6 +1659,20 @@ pub fn plugin(line: &str, input: &mut dyn BufRead, output: &mut dyn Write, relay
     let lang = request["lang"].as_str().and_then(crate::i18n::Lang::from_code).unwrap_or(crate::i18n::Lang::EN);
     let id = request["id"].as_str().unwrap_or("");
     let mut say = |msg: serde_json::Value| -> Result<(), String> { writeln!(output, "{msg}").map_err(|e| e.to_string()) };
+    if id == "point-display" {
+        let params = match point_display(&request["params"]) {
+            Ok(p) => p,
+            Err(error) => return say(serde_json::json!({"error":error})),
+        };
+        say(serde_json::json!({"call":{"op":"layer.aggregation","params":params}}))?;
+        let mut line = String::new();
+        input.read_line(&mut line).map_err(|e| e.to_string())?;
+        let answer: serde_json::Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        if let Some(error) = answer.get("error") {
+            return say(serde_json::json!({"error":error}));
+        }
+        return say(serde_json::json!({"ok":answer["ok"]}));
+    }
     // Команды глобусу - открытому глобусу файлами, ответ - его итог.
     if matches!(id, "fly" | "layout") {
         let reply = forward(&request, (&inbox(), &outbox(), &alive_path()), Duration::from_secs(FORWARD_SECONDS));
@@ -1668,6 +1704,27 @@ pub fn plugin(line: &str, input: &mut dyn BufRead, output: &mut dyn Write, relay
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn station_display() {
+        use serde_json::json;
+        for (mode, shape) in [("Clusters", "cluster"), ("Displacement", "displacement"), ("Original points", "none")] {
+            let params = json!({"layer": 7, "display":mode});
+            let cmd = json!({"id":"point-display", "params":params});
+            let (signal, answer) = session_line(&json!({"id":4,"command":cmd}).to_string());
+            assert!(answer.is_none());
+            assert!(matches!(signal, Some(Signal::Command { name, .. }) if name == "point-display"));
+            let want = json!({"layer":7, "shape":shape});
+            assert_eq!(point_display(&params), Ok(want.clone()));
+            let mut out = Vec::new();
+            let mut input = std::io::Cursor::new("{\"ok\":null}\n");
+            assert!(plugin(&cmd.to_string(), &mut input, &mut out, false, &|| Err("unexpected launch".into())).is_ok());
+            let lines: Vec<_> = String::from_utf8_lossy(&out).lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok()).collect();
+            assert_eq!(lines, vec![json!({"call":{"op":"layer.aggregation","params":want}}), json!({"ok":null})]);
+        }
+        assert!(point_display(&json!({"display":"Clusters"})).is_err());
+        assert!(point_display(&json!({"layer":1,"display":"unknown"})).is_err());
+    }
 
     #[test]
     fn plugin_protocol() {
@@ -1842,6 +1899,18 @@ mod tests {
         let call = from_program.recv_timeout(wait).unwrap_or_default();
         assert!(call.contains("\"layer.visibility\"") && call.contains("\"id\":\"px"), "{call}");
         let _ = to_program.send(format!("{}\n", serde_json::json!({"ok": null, "id": serde_json::from_str::<serde_json::Value>(&call).unwrap_or_default()["id"]})));
+        // Показ станций работает и при свёрнутом окне глобуса.
+        let command = serde_json::json!({"id":33,"command":{"id":"point-display","params":{"layer":1,"display":"Clusters"}}});
+        let _ = to_program.send(format!("{command}\n"));
+        let call = from_program.recv_timeout(wait).unwrap_or_default();
+        let request = serde_json::from_str::<serde_json::Value>(&call).unwrap_or_default();
+        assert_eq!(request["call"]["op"], "layer.aggregation");
+        assert_eq!(request["call"]["params"], serde_json::json!({"layer":1,"shape":"cluster"}));
+        let _ = to_program.send(format!("{}\n", serde_json::json!({"ok":null,"id":request["id"]})));
+        let reply = from_program.recv_timeout(wait).unwrap_or_default();
+        let result = serde_json::from_str::<serde_json::Value>(&reply).unwrap_or_default();
+        assert_eq!(result["id"], 33);
+        assert!(result.get("ok").is_some());
         // Команда «globe» снова: ответ с её номером, окно вперёд.
         let _ = to_program.send("{\"command\":{\"id\":\"globe\",\"params\":{}},\"id\":2}\n".into());
         let (_, got) = answer_until(Some(&to_program), &|n| matches!(n, News::Raise));
