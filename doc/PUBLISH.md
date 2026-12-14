@@ -90,6 +90,13 @@
 
 ## Журнал публикаций
 
+### PlanetX Lite 0.32.3 и пять модулей для RustGIS 0.11, 14 декабря 2026 года
+
+В общем анонсе показано, как Routeliner сохраняет профиль за границей растра. Из 301 пикета высоты совпали у 240, у остальных 61 отметки остались пустыми и для GeoTIFF, и для сетки в GeoPackage.
+
+- [Routeliner 0.2.6](https://github.com/Valery35/routeliner-rustgis/releases/tag/rustgis-v0.2.6) · [PlanetX Lite 0.32.3](https://github.com/Valery35/planetx-lite/releases/tag/v0.32.3) · [RustPlanetX 0.8.4](https://github.com/Valery35/rustplanetx/releases/tag/v0.8.4) · [Isoliner 0.1.51](https://github.com/Valery35/isoliner-rustgis/releases/tag/rustgis-v0.1.51) · [Isoliner3D 0.7.3](https://github.com/Valery35/isoliner-scene/releases/tag/rustgis-v0.7.3) · [Topoliner 0.1.5](https://github.com/Valery35/topoliner-rustgis/releases/tag/rustgis-v0.1.5)
+- [Telegram](https://t.me/qgis_isolines/277) · [X](https://x.com/Valery35/status/2132357049551851912) · [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7538122647776198656/) · [VK](https://vk.ru/wall-241229428_93) · [Mastodon](https://en.osm.town/@Vaery35/117783166269140549) · [Facebook](https://www.facebook.com/valery35/posts/pfbid02BaE9dc1EBRMonrAsBPaFb4Vnhk5QRAN2tMWM121tqFumN9GntZrLaogtvzWFXhGEl)
+
 ### PlanetX Lite 0.32.2 и RustPlanetX 0.8.2, 13 декабря 2026 года
 
 В [браузере](https://valery35.github.io/planetx-lite/) доступны высота растительности и кроны по CHMv2, сравнение двух лет и распознавание по образцам AlphaEarth. На участке 3 × 3 км в Екатеринбурге проверили сравнение 2017 и 2025 годов и классификацию по трём точкам на воде и трём на застройке. Исправили сдвиг карты после выбора образца.
