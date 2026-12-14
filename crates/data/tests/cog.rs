@@ -693,6 +693,24 @@ fn utm_geo(big: bool) -> Vec<Tag> {
 }
 
 #[test]
+fn float32_decimal_nodata_preserves_adjacent_height() {
+    let missing = -9999.9_f32;
+    let valid = missing.next_up();
+    let image = img(16, 16, 16, 1, 32, 3, 1, 1, |x, _, _| {
+        u64::from(if x == 0 { missing } else { valid }.to_bits())
+    });
+    let mut o = opts(false, false);
+    o.geo = utm_geo(false);
+    o.geo.retain(|t| t.tag != 42113 && t.tag != 42112);
+    o.geo.push(tag_ascii(42113, "-9999.9"));
+    let file = build(&[image], &o);
+    assert_eq!(header(&file).nodata, Some(f64::from(missing)));
+    let grid = data::grid::Grid::read(file, "fraction.tif").unwrap();
+    assert_eq!(grid.value(0, 0), None);
+    assert_eq!(grid.value(1, 0), Some(valid));
+}
+
+#[test]
 fn geotransform_epsg_nodata_metadata() {
     for (big, bigtiff) in [(false, false), (true, true)] {
         let i = img(70, 50, 16, 1, 16, 1, 8, 2, |x, y, _| u16_value(x, y));

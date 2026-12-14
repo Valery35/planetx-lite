@@ -267,6 +267,7 @@ mod tests {
                 planar: data::cog::Planar::Chunky,
                 tile_offsets: Vec::new(),
                 tile_byte_counts: Vec::new(),
+                stripped: false,
                 picture: None,
             }],
             nodata: None,

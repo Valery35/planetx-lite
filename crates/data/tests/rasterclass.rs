@@ -295,6 +295,31 @@ fn written(ds: &RasterDataset, options: &RasterWriteOptions) -> Vec<u8> {
     bytes.unwrap_or_default()
 }
 
+#[test]
+fn local_strips_keep_last_partial_row_and_bands() {
+    let ds = raster(2, DataType::F32, Some(3857), |b, r, c| (b * 10000 + r * 100 + c) as f64, None);
+    for mode in ["BAND", "PIXEL"] {
+        let options = RasterWriteOptions {
+            creation_options: vec![
+                ("TILED".into(), "NO".into()),
+                ("BLOCKYSIZE".into(), "17".into()),
+                ("INTERLEAVE".into(), mode.into()),
+                ("COMPRESS".into(), "DEFLATE".into()),
+            ],
+            ..Default::default()
+        };
+        let bytes = written(&ds, &options);
+        assert!(matches!(data::cog::CogHeader::parse(&bytes), Err(data::cog::CogError::Stripped)));
+        let source = data::rasterfile::RasterFile::open(bytes, "bands.tif");
+        assert!(source.is_ok(), "{:?}", source.err());
+        if let Ok(file) = source {
+            assert_eq!(file.get(0, 99, 99), 9999.0);
+            assert_eq!(file.get(1, 99, 99), 19999.0);
+            assert!(file.get(1, 100, 0).is_nan());
+        }
+    }
+}
+
 fn zone() -> ZoneIndex {
     let index = ZoneIndex::bare(&aef::zone_of(EAST, NORTH));
     assert!(index.is_some());

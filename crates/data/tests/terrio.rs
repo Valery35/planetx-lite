@@ -2,7 +2,7 @@
 // Copyright (C) 2026 ООО «Информ++». Лицензия Apache 2.0.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Сверка terrio 0.4.1 на крейте Rust с GDAL 3.13 из QGIS 4.0.3 на данных
+//! Сверка terrio на крейте Rust с GDAL 3.13 на данных
 //! демо модуля, 23 октября 2026 года. Эталон - `gdal.Open`, `ogr.Open`
 //! и `osr.CoordinateTransformation` на тех же файлах, порядок осей
 //! «долгота, широта».

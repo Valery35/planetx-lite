@@ -351,6 +351,8 @@ pub struct Level {
     /// Смещения тайлов по строкам тайлов, у Separate - канал за каналом.
     pub tile_offsets: Vec<u64>,
     pub tile_byte_counts: Vec<u64>,
+    /// В локальном TIFF последняя полоса может быть короче остальных.
+    pub stripped: bool,
     /// Теги картинки у уровня с тремя-четырьмя каналами по 8 бит без
     /// знака и сжатием none, LZW, deflate или JPEG, иначе None.
     pub picture: Option<Picture>,
@@ -703,7 +705,7 @@ fn first_uint(src: &Src<'_>, entries: &[Entry], tag: u16) -> Result<Option<u64>,
 }
 
 /// Уровень из записей IFD, все значения уже прочитаны.
-fn build_level(src: &Src<'_>, entries: &[Entry]) -> Result<Level, CogError> {
+fn build_level(src: &Src<'_>, entries: &[Entry], local: bool) -> Result<Level, CogError> {
     let dim = |tag, what| -> Result<u32, CogError> {
         let v = first_uint(src, entries, tag)?.ok_or(CogError::Corrupt(what))?;
         u32::try_from(v)
@@ -713,15 +715,22 @@ fn build_level(src: &Src<'_>, entries: &[Entry]) -> Result<Level, CogError> {
     };
     let width = dim(IMAGE_WIDTH, "ширина")?;
     let height = dim(IMAGE_LENGTH, "высота")?;
-    if find(entries, TILE_WIDTH).is_none() {
-        return if find(entries, STRIP_OFFSETS).is_some() {
-            Err(CogError::Stripped)
-        } else {
-            Err(CogError::Corrupt("нет TileWidth"))
-        };
-    }
-    let tile_width = dim(TILE_WIDTH, "ширина тайла")?;
-    let tile_height = dim(TILE_LENGTH, "высота тайла")?;
+    let stripped = find(entries, TILE_WIDTH).is_none();
+    let (tile_width, tile_height) = if stripped {
+        if find(entries, STRIP_OFFSETS).is_none() {
+            return Err(CogError::Corrupt("нет TileWidth"));
+        }
+        if !local {
+            return Err(CogError::Stripped);
+        }
+        let rows = first_uint(src, entries, ROWS_PER_STRIP)?.unwrap_or(u64::from(height));
+        if rows == 0 {
+            return Err(CogError::Corrupt("RowsPerStrip"));
+        }
+        (width, rows.min(u64::from(height)) as u32)
+    } else {
+        (dim(TILE_WIDTH, "ширина тайла")?, dim(TILE_LENGTH, "высота тайла")?)
+    };
     let samples = first_uint(src, entries, SAMPLES_PER_PIXEL)?.unwrap_or(1);
     let samples = u16::try_from(samples)
         .ok()
@@ -788,6 +797,7 @@ fn build_level(src: &Src<'_>, entries: &[Entry]) -> Result<Level, CogError> {
         planar,
         tile_offsets: Vec::new(),
         tile_byte_counts: Vec::new(),
+        stripped,
         picture,
     };
     let expected = level
@@ -805,8 +815,13 @@ fn build_level(src: &Src<'_>, entries: &[Entry]) -> Result<Level, CogError> {
         v.truncate(expected);
         Ok(v)
     };
-    level.tile_offsets = list(TILE_OFFSETS, "TileOffsets")?;
-    level.tile_byte_counts = list(TILE_BYTE_COUNTS, "TileByteCounts")?;
+    if stripped {
+        level.tile_offsets = list(STRIP_OFFSETS, "StripOffsets")?;
+        level.tile_byte_counts = list(STRIP_BYTE_COUNTS, "StripByteCounts")?;
+    } else {
+        level.tile_offsets = list(TILE_OFFSETS, "TileOffsets")?;
+        level.tile_byte_counts = list(TILE_BYTE_COUNTS, "TileByteCounts")?;
+    }
     Ok(level)
 }
 
@@ -950,6 +965,16 @@ impl CogHeader {
     /// пропускает маски, полное разрешение - первый IFD без признака
     /// обзора.
     pub fn parse_chunks(chunks: &Chunks) -> Result<Parsed, CogError> {
+        Self::parse_layout(chunks, false)
+    }
+
+    /// Разрешить полосы только при чтении локального файла целиком.
+    #[cfg(not(feature = "import"))]
+    pub(crate) fn parse_local(bytes: &[u8]) -> Result<Parsed, CogError> {
+        Self::parse_layout(&Chunks::from_prefix(bytes), true)
+    }
+
+    fn parse_layout(chunks: &Chunks, local: bool) -> Result<Parsed, CogError> {
         let mut src = Src {
             chunks,
             fmt: Fmt {
@@ -1035,7 +1060,8 @@ impl CogHeader {
             if kind & SUBFILE_MASK != 0 {
                 continue;
             }
-            for e in entries.iter().filter(|e| LEVEL_TAGS.contains(&e.tag)) {
+            for e in entries.iter().filter(|e| LEVEL_TAGS.contains(&e.tag)
+                || (local && matches!(e.tag, STRIP_OFFSETS | STRIP_BYTE_COUNTS | ROWS_PER_STRIP))) {
                 src.want(e)?;
             }
             if kind & SUBFILE_REDUCED == 0 && !full_seen {
@@ -1064,10 +1090,10 @@ impl CogHeader {
             }
             if kind & SUBFILE_REDUCED == 0 {
                 if full.is_none() {
-                    full = Some((build_level(&src, entries)?, entries));
+                    full = Some((build_level(&src, entries, local)?, entries));
                 }
             } else {
-                overviews.push(build_level(&src, entries)?);
+                overviews.push(build_level(&src, entries, local)?);
             }
         }
         let (base, geo) = full.ok_or(CogError::NoLevel)?;
@@ -1093,7 +1119,9 @@ impl CogHeader {
             pixel_is_point,
         );
         let nodata = match find(geo, GDAL_NODATA) {
-            Some(e) => src.text(e)?.parse::<f64>().ok(),
+            Some(e) => src.text(e)?.trim().parse::<f64>().ok().map(|v| {
+                if base.format == SampleFormat::Float && base.bits == 32 { f64::from(v as f32) } else { v }
+            }),
             None => None,
         };
         let (value_scale, value_offset) = match find(geo, GDAL_METADATA) {
@@ -1372,7 +1400,12 @@ pub fn read_window_sample<'a>(
                 .ok()
                 .and_then(|n| bytes.get(..n))
                 .ok_or(CogError::Decode(index))?;
-            Some(decode_tile(fmt, lvl, data, sample).map_err(|_| CogError::Decode(index))?)
+            let rows = if lvl.stripped {
+                u64::from(lvl.height).saturating_sub(ty * th).min(th)
+            } else {
+                th
+            };
+            Some(decode_tile(fmt, lvl, data, sample, rows as usize).map_err(|_| CogError::Decode(index))?)
         };
         // Пересечение тайла с окном в пикселях уровня.
         let (px0, py0) = (tx * tw, ty * th);
@@ -1401,7 +1434,7 @@ pub fn read_window_sample<'a>(
 }
 
 /// Распаковать тайл и вернуть значения канала sample по строкам тайла.
-fn decode_tile(fmt: Fmt, lvl: &Level, data: &[u8], sample: u16) -> Result<Vec<f64>, ()> {
+fn decode_tile(fmt: Fmt, lvl: &Level, data: &[u8], sample: u16, th: usize) -> Result<Vec<f64>, ()> {
     let spt = match lvl.planar {
         Planar::Chunky => usize::from(lvl.samples),
         Planar::Separate => 1,
@@ -1411,7 +1444,7 @@ fn decode_tile(fmt: Fmt, lvl: &Level, data: &[u8], sample: u16) -> Result<Vec<f6
         Planar::Separate => 0,
     };
     let bps = usize::from(lvl.bits / 8);
-    let (tw, th) = (lvl.tile_width as usize, lvl.tile_height as usize);
+    let tw = lvl.tile_width as usize;
     let row_samples = tw.checked_mul(spt).ok_or(())?;
     let row_bytes = row_samples.checked_mul(bps).ok_or(())?;
     let total = row_bytes.checked_mul(th).ok_or(())?;

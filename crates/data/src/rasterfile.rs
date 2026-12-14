@@ -6,7 +6,7 @@
 //!
 //! С признаком `import` (PlanetX Lite) растр читает terrio - GeoTIFF,
 //! COG, LERC и прочие его форматы. Без него (RustPlanetX) - свой разбор
-//! [`crate::cog`]: TIFF с тайлами, как его выгружает RustGIS командой
+//! [`crate::cog`]: TIFF с полосами или тайлами, как его выгружает RustGIS командой
 //! `share.exportRaster` с `cog`. Система координат - по коду EPSG
 //! из ключей GeoTIFF ([`crate::crs`]).
 //!
@@ -50,6 +50,24 @@ impl RasterFile {
         }
     }
 
+    /// Номера каналов отсчитываются от нуля. Для многоканальных
+    /// источников явное отсутствие маски не наследует маску первого канала.
+    pub fn band_nodata(&self, band: usize) -> Option<f64> {
+        if band >= self.bands {
+            return None;
+        }
+        #[cfg(feature = "import")]
+        {
+            let value = self.data.band_nodata.get(band).copied()
+                .unwrap_or_else(|| self.data.has_nodata.then_some(self.data.raster.nodata));
+            stored_nodata(&self.data, value)
+        }
+        #[cfg(not(feature = "import"))]
+        {
+            self.nodata
+        }
+    }
+
     /// Подпись канала band: описание канала файла, пусто - подписи нет.
     pub fn label(&self, band: usize) -> String {
         self.labels.get(band).cloned().unwrap_or_default()
@@ -63,6 +81,13 @@ impl RasterFile {
     }
 }
 
+// Метка TIFF содержит десятичный текст, пиксель хранит округлённый Float32.
+// Сравниваем точно в разрядности источника, без допуска для соседних высот.
+#[cfg(feature = "import")]
+fn stored_nodata(data: &terrio::RasterDataset, value: Option<f64>) -> Option<f64> {
+    value.map(|v| if data.raster.data_type == terrio::DataType::F32 { f64::from(v as f32) } else { v })
+}
+
 #[cfg(feature = "import")]
 impl RasterFile {
     /// Растр из байтов файла. name - имя файла, по нему terrio узнаёт
@@ -72,18 +97,18 @@ impl RasterFile {
         let (cols, rows, bands) = (data.raster.cols, data.raster.rows, data.raster.bands);
         Self::checked(cols, rows)?;
         let labels = (0..bands).map(|b| data.band_metadata.get(b).and_then(|m| m.description.clone()).unwrap_or_default()).collect();
-        let (transform, nodata, crs) = (data.geo_transform(), data.nodata(), SpatialRef::from_terrio(data.crs()));
+        let (transform, nodata, crs) = (data.geo_transform(), stored_nodata(&data, data.nodata()), SpatialRef::from_terrio(data.crs()));
         Ok(Self { cols, rows, bands, transform, nodata, crs, labels, data })
     }
 }
 
 #[cfg(not(feature = "import"))]
 impl RasterFile {
-    /// Растр из байтов файла GeoTIFF с тайлами. name не участвует: формат
+    /// Растр из байтов файла GeoTIFF с полосами или тайлами. name не участвует: формат
     /// один.
     pub fn open(bytes: Vec<u8>, _name: &str) -> Result<Self, String> {
         use crate::cog::{CogHeader, Parsed, read_window_sample};
-        let header = match CogHeader::parse(&bytes).map_err(|e| e.to_string())? {
+        let header = match CogHeader::parse_local(&bytes).map_err(|e| e.to_string())? {
             Parsed::Header(h) => h,
             Parsed::NeedMore(_) => return Err("растр: файл обрезан".into()),
         };

@@ -302,7 +302,6 @@ pub fn ring_samples(grid: &Mosaic<f32>, inside: &[bool]) -> Vec<Vec<f32>> {
 pub struct Source {
     data: RasterFile,
     transform: [f64; 6],
-    nodata: Option<f64>,
     /// Каналы-признаки.
     bands: Vec<usize>,
     /// Канал прозрачности: маска, а не признак.
@@ -335,8 +334,8 @@ impl Source {
         if data.crs.is_unknown() {
             return Err(Problem::NoCrs);
         }
-        let (transform, nodata) = (data.transform, data.nodata);
-        Ok(Self { data, transform, nodata, bands, alpha })
+        let transform = data.transform;
+        Ok(Self { data, transform, bands, alpha })
     }
 
     /// Количество каналов-признаков.
@@ -364,7 +363,7 @@ impl Source {
         let (c, w) = (col.floor() as usize, row.floor() as usize);
         let value = |band: usize| {
             let v = r.get(band, w, c);
-            if !v.is_finite() || self.nodata.is_some_and(|n| v == n) { f64::NAN } else { v }
+            if !v.is_finite() || r.band_nodata(band).is_some_and(|n| v == n) { f64::NAN } else { v }
         };
         if self.alpha.map(value).is_some_and(|v| v.is_nan() || v <= 0.0) {
             return None;
@@ -421,9 +420,10 @@ impl Source {
     /// данных» канала - NaN. В смесь пустые соседи не входят.
     fn sample(&self, band: usize, col: f64, row: f64) -> f32 {
         let r = &self.data;
+        let nodata = r.band_nodata(band);
         let at = |x: usize, y: usize| {
             let v = r.get(band, y, x);
-            if !v.is_finite() || self.nodata.is_some_and(|n| v == n) { f32::NAN } else { v as f32 }
+            if !v.is_finite() || nodata.is_some_and(|n| v == n) { f32::NAN } else { v as f32 }
         };
         grid::blend(r.cols, r.rows, col, row, at)
     }

@@ -22,7 +22,7 @@ import = ["dep:terrio"]
 flate2.workspace = true
 serde_json.workspace = true
 terrio = { workspace = true, optional = true }
-terrio-crs = "=0.2.4"
+terrio-crs = "=0.3.3"
 tiny-skia.workspace = true
 zip.workspace = true
 # Триангуляция Делоне промеров (src/sounding.rs), MIT и Apache 2.0.
@@ -39,7 +39,7 @@ tiff = { version = "0.11", default-features = false, features = ["deflate", "jpe
 netcdf-reader = { version = "=0.10.1", default-features = false, features = ["netcdf4"] }
 # Разжатие LAZ и COPC облаков точек (src/cloud.rs), Apache 2.0. Та же
 # версия уже собирается как зависимость terrio.
-laz = "0.13"
+laz = "=0.14.0"
 geo-straight-skeleton = "0.1.1"
 
 [dev-dependencies]
@@ -51,6 +51,10 @@ jpeg-encoder = "0.7"
 # Файл netCDF-4 сцены EMIT для проверки чтения, MIT и Apache 2.0, тот же
 # набор крейтов, что у netcdf-reader.
 netcdf-writer = "=0.10.1"
+
+[[example]]
+name = "compare_import"
+required-features = ["import"]
 
 [lints]
 workspace = true

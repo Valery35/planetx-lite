@@ -9,6 +9,24 @@
 
 use data::layers::{self, Item, LayerData, Shape};
 
+#[test]
+fn rustgis_native_crs_preserves_station_and_height() {
+    // RustGIS host.features with crs=layer. Reference point from GDAL.
+    let response = serde_json::json!({
+        "type":"FeatureCollection",
+        "crs":{"type":"name","properties":{"name":"EPSG:32640"}},
+        "features":[{"type":"Feature","properties":{"station":"A1"},
+            "geometry":{"type":"Point","coordinates":[500000,6500000,123.25]}}]
+    });
+    let layers = layers::read_geojson_value(&response, "stations").expect("projected point");
+    let point = &layers[0].items[0];
+    let (lat, lon) = point.parts[0][0];
+    assert!((lat - 58.64029694025095).abs() < 1e-9);
+    assert!((lon - 57.0).abs() < 1e-9);
+    assert_eq!(point.heights, [vec![123.25]]);
+    assert_eq!(point.values, ["A1"]);
+}
+
 fn item(shape: Shape, parts: Vec<Vec<(f64, f64)>>, heights: Vec<Vec<f64>>, values: &[&str]) -> Item {
     Item { shape, parts, heights, values: values.iter().map(|v| v.to_string()).collect() }
 }
