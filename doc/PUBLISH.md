@@ -90,6 +90,13 @@
 
 ## Журнал публикаций
 
+### PlanetX Lite 0.33.0, 15 декабря 2026 года
+
+Калькулятор растров, чтение TIFF по участкам, GeoTIFF и COG с масками, просмотр локальных VPC. В анонсе на примере 0 м, −2 м и пропуска показано, как маска сохраняет обе высоты.
+
+- [Выпуск](https://github.com/Valery35/planetx-lite/releases/tag/v0.33.0) · [Веб-версия](https://valery35.github.io/planetx-lite/) · [Сборки](https://github.com/Valery35/planetx-lite/actions/runs/49557719146)
+- [Telegram](https://t.me/qgis_isolines/278) · [Facebook](https://www.facebook.com/valery35/posts/pfbid02CMstWnmDv2kFhYYsxGr1akTYwJ8wBhaMSqKBMG62xuuxFNuVrywBPTsXpwo2zS29l) · [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7538614915188789248/) · [VK](https://vk.ru/wall-241229428_94) · [Mastodon](https://en.osm.town/@Vaery35/117790858014082337) · [X](https://x.com/Valery35/status/2132849223510917424)
+
 ### PlanetX Lite 0.32.3 и пять модулей для RustGIS 0.11, 14 декабря 2026 года
 
 В общем анонсе показано, как Routeliner сохраняет профиль за границей растра. Из 301 пикета высоты совпали у 240, у остальных 61 отметки остались пустыми и для GeoTIFF, и для сетки в GeoPackage.
