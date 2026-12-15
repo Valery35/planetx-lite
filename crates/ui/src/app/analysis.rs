@@ -388,7 +388,11 @@ impl LiteApp {
                 continue;
             }
             let name = crate::analysis::file_name(&layer.stem, unix);
-            match self.write_result(&name, &layer.tiff) {
+            #[cfg(feature = "import")]
+            let result = self.raster_work.encode_analysis(&layer.tiff).and_then(|bytes| self.write_result(&name, &bytes));
+            #[cfg(not(feature = "import"))]
+            let result = self.write_result(&name, &layer.tiff);
+            match result {
                 Ok(path) => {
                     // Стиль QML рядом с файлом: QGIS берёт его сам, когда
                     // открывает GeoTIFF.

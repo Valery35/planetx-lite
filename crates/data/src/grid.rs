@@ -168,9 +168,14 @@ pub fn blend(width: usize, height: usize, col: f64, row: f64, at: impl Fn(usize,
     let (x1, y1) = ((x0 + 1).min(width - 1), (y0 + 1).min(height - 1));
     let fx = (px - x0 as f64).clamp(0.0, 1.0) as f32;
     let fy = (py - y0 as f64).clamp(0.0, 1.0) as f32;
-    let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
-    let bottom = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
-    top * (1.0 - fy) + bottom * fy
+    // У соседа с нулевым весом может быть NaN. Умножение на ноль его не убирает.
+    let mix = |a: f32, b: f32, t: f32| match t {
+        0.0 => a,
+        1.0 => b,
+        _ => a * (1.0 - t) + b * t,
+    };
+    let line = |y| mix(at(x0, y), at(x1, y), fx);
+    mix(line(y0), line(y1), fy)
 }
 
 /// Столбец и строка растра с долями для точки (x, y) его системы по

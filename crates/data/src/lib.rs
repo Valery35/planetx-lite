@@ -141,6 +141,10 @@ pub mod plates;
 pub mod pmtiles;
 pub mod proj;
 pub mod rasterfile;
+#[cfg(feature = "import")]
+pub mod rasterwork;
+#[cfg(feature = "import")]
+pub mod vpc;
 pub mod metar;
 pub mod quakes;
 pub mod rasterclass;

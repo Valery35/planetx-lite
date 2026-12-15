@@ -39,6 +39,8 @@ use addins::ADDINS_KEY;
 #[cfg(target_arch = "wasm32")]
 use addins::addins_from_storage;
 mod files;
+#[cfg(feature = "import")]
+mod rasterwork;
 mod layers;
 mod analysis;
 mod myplaces;
@@ -464,6 +466,8 @@ pub struct LiteApp {
     site_layer: crate::analysis::SiteLayer,
     /// Многоканальные растры: рельеф они не меняют, ждут классификации.
     band_rasters: Vec<crate::aefclass::Raster>,
+    #[cfg(feature = "import")]
+    raster_work: rasterwork::Panel,
     /// Общий участок окон анализа - вершины, `GlobeWindow.site` модуля.
     area_site: Option<Vec<(f64, f64)>>,
     /// Окно «Уклон и экспозиция» и его квадрат.
@@ -990,6 +994,16 @@ fn scene_items(ui: &mut egui::Ui, lang: Lang, scene: &mut Option<SceneAction>) {
         *scene = Some(SceneAction::Open);
         ui.close();
     }
+    #[cfg(feature = "import")]
+    if ui.button(tr(lang, "Open VPC…")).on_hover_text(tr(lang,"In a browser select the VPC and its LAS or LAZ tiles together.")).clicked() {
+        *scene = Some(SceneAction::Vpc);
+        ui.close();
+    }
+    #[cfg(feature = "import")]
+    if ui.button(tr(lang, "Raster calculator and crop…")).clicked() {
+        *scene = Some(SceneAction::RasterWork);
+        ui.close();
+    }
     ui.separator();
     if ui.button(tr(lang, "Share View…")).on_hover_text(tr(lang, "Link to this view")).clicked() {
         *scene = Some(SceneAction::Share);
@@ -1159,6 +1173,10 @@ enum Confirmed {
 /// Пункт меню «Сцена» панели значков.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SceneAction {
+    #[cfg(feature = "import")]
+    RasterWork,
+    #[cfg(feature = "import")]
+    Vpc,
     Save,
     Open,
     Share,
@@ -1324,6 +1342,8 @@ impl LiteApp {
             data_extent_seen: None,
             site_layer: crate::analysis::SiteLayer::default(),
             band_rasters: Vec::new(),
+            #[cfg(feature = "import")]
+            raster_work: Default::default(),
             area_site: None,
             relief_calc: None,
             view_contours: None,
@@ -1850,6 +1870,10 @@ impl LiteApp {
                 self.save_marks(&folder, crate::export::Kind::Scene);
             }
             Some(SceneAction::Open) => self.pick_file(ctx, now),
+            #[cfg(feature = "import")]
+            Some(SceneAction::RasterWork) => self.raster_work.open = true,
+            #[cfg(feature = "import")]
+            Some(SceneAction::Vpc) => self.raster_work.pick_vpc(ctx),
             Some(SceneAction::Share) => self.share(ctx),
             None => {}
         }
@@ -4367,6 +4391,8 @@ impl eframe::App for LiteApp {
             let _ = self.open_file(&bytes, &name, None);
         }
         self.dropped(&ctx, now);
+        #[cfg(feature = "import")]
+        self.raster_window(&ctx, now);
         self.step_film(&ctx, now);
         self.step_tour(now);
         self.step_haul(now);

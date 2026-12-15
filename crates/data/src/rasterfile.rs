@@ -28,16 +28,32 @@ pub struct RasterFile {
     labels: Vec<String>,
     #[cfg(feature = "import")]
     data: terrio::RasterDataset,
+    #[cfg(feature = "import")]
+    mask: Option<Vec<u8>>,
     /// Значения каналов по строкам.
     #[cfg(not(feature = "import"))]
     values: Vec<Vec<f64>>,
 }
 
 impl RasterFile {
-    /// Значение канала band в точке (строка, столбец), сырое. NaN - вне
-    /// растра.
+    /// Общая маска TIFF действует на все каналы, независимо от их NoData.
+    pub(crate) fn masked(&self, row: usize, col: usize) -> bool {
+        if row >= self.rows || col >= self.cols {
+            return true;
+        }
+        #[cfg(feature = "import")]
+        {
+            self.mask.as_ref().is_some_and(|m| m[row * self.cols + col] == 0)
+        }
+        #[cfg(not(feature = "import"))]
+        {
+            false
+        }
+    }
+
+    /// Значение канала band. NaN за границей растра и под маской.
     pub fn get(&self, band: usize, row: usize, col: usize) -> f64 {
-        if band >= self.bands || row >= self.rows || col >= self.cols {
+        if band >= self.bands || self.masked(row, col) {
             return f64::NAN;
         }
         #[cfg(feature = "import")]
@@ -93,12 +109,31 @@ impl RasterFile {
     /// Растр из байтов файла. name - имя файла, по нему terrio узнаёт
     /// формат.
     pub fn open(bytes: Vec<u8>, name: &str) -> Result<Self, String> {
-        let data = terrio::memory::open_raster_bytes(bytes, name).map_err(|e| e.to_string())?;
+        // Полное чтение TIFF через open_raster_bytes теряет отдельную маску.
+        // Оконный доступ позволяет также проверить размер до распаковки.
+        let (data, mask) = if matches!(bytes.get(..4), Some(b"II*\0" | b"MM\0*" | b"II+\0" | b"MM\0+")) {
+            use terrio::memory::{OpenedRasterBytes, open_raster_lazy_bytes_or_whole};
+            match open_raster_lazy_bytes_or_whole(bytes, name).map_err(|e| e.to_string())? {
+                OpenedRasterBytes::Whole(data) => (*data, None),
+                OpenedRasterBytes::Lazy(mut src) => {
+                    Self::checked(src.width(), src.height())?;
+                    let window = terrio::Window::full(src.width(), src.height());
+                    let mask = src.read_mask(window, None).map_err(|e| e.to_string())?;
+                    let data = src.read_window(window, &Default::default()).map_err(|e| e.to_string())?;
+                    (data, mask)
+                }
+            }
+        } else {
+            (terrio::memory::open_raster_bytes(bytes, name).map_err(|e| e.to_string())?, None)
+        };
         let (cols, rows, bands) = (data.raster.cols, data.raster.rows, data.raster.bands);
         Self::checked(cols, rows)?;
+        if mask.as_ref().is_some_and(|m| m.len() != cols * rows) {
+            return Err("Размер маски не совпадает с размером растра".into());
+        }
         let labels = (0..bands).map(|b| data.band_metadata.get(b).and_then(|m| m.description.clone()).unwrap_or_default()).collect();
         let (transform, nodata, crs) = (data.geo_transform(), stored_nodata(&data, data.nodata()), SpatialRef::from_terrio(data.crs()));
-        Ok(Self { cols, rows, bands, transform, nodata, crs, labels, data })
+        Ok(Self { cols, rows, bands, transform, nodata, crs, labels, data, mask })
     }
 }
 

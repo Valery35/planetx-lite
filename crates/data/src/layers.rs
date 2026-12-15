@@ -204,8 +204,31 @@ fn parts(g: &Geometry, out: &mut RawParts) -> Shape {
             }
             Shape::Polygon
         }
+        // На глобусе дуги рисуются отрезками. Разбиваем их в исходной системе
+        // координат, до пересчёта вершин в широту и долготу.
+        Geometry::CircularString(_) | Geometry::CompoundCurve(_) | Geometry::CurvePolygon { .. }
+        | Geometry::MultiCurve(_) | Geometry::MultiSurface(_) => parts(&g.to_linear(), out),
         Geometry::GeometryCollection(gs) => gs.iter().map(|g| parts(g, out)).last().unwrap_or(Shape::None),
     }
+}
+
+#[cfg(all(test, feature = "import"))]
+#[test]
+fn curved_parts_keep_arc_and_hole() -> Result<(), String> {
+    let mut out = RawParts::new();
+    let arc = Geometry::from_wkt("CIRCULARSTRING (0 0,1 1,2 0)").map_err(|e| e.to_string())?;
+    assert_eq!(parts(&arc, &mut out), Shape::Line);
+    assert_eq!(out.len(), 1);
+    assert!(out[0].len() > 3 && out[0].iter().any(|p| p.1 > 0.99));
+    out.clear();
+    let ring = Geometry::from_wkt("CURVEPOLYGON (CIRCULARSTRING (0 0,2 2,4 0,2 -2,0 0),(1 0,2 1,3 0,1 0))")
+        .map_err(|e| e.to_string())?;
+    assert_eq!(parts(&ring, &mut out), Shape::Polygon);
+    assert_eq!(out.len(), 2);
+    // В Ring начало кольца не дублируется в конце.
+    assert!(out[0].len() > 5 && out[0].iter().all(|p| ((p.0 - 2.0).hypot(p.1) - 2.0).abs() < 1e-8));
+    assert_eq!(out[1], [(1.0, 0.0, None), (2.0, 1.0, None), (3.0, 0.0, None)]);
+    Ok(())
 }
 
 /// Кольцо или линия: точки (широта, долгота).

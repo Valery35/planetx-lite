@@ -361,6 +361,9 @@ impl Source {
             return None;
         }
         let (c, w) = (col.floor() as usize, row.floor() as usize);
+        if r.masked(w, c) {
+            return None;
+        }
         let value = |band: usize| {
             let v = r.get(band, w, c);
             if !v.is_finite() || r.band_nodata(band).is_some_and(|n| v == n) { f64::NAN } else { v }

@@ -285,6 +285,24 @@ open	открыть
 Open KML or KMZ…	Открыть KML или KMZ…
 Open Scene	Открыть сцену
 Open Scene…	Открыть сцену…
+Raster calculator and crop…	Калькулятор растров и вырезка…
+Choose TIFF…	Выбрать TIFF…
+Open rasters	Открытые растры
+Pixel window from upper left (origin 0, 0)	Участок в пикселях от левого верхнего угла (0, 0)
+Width|pixels	Ширина
+Whole raster	Весь растр
+Band expression or leave empty to crop	Формула по каналам. Для вырезки оставьте поле пустым
+B1, B2… are file positions. Adjust the preset to your band order.	B1, B2… обозначают номера каналов в файле. Проверьте порядок каналов в формуле.
+Run on window	Обработать участок
+Save raster…	Сохранить растр…
+Use for classification	Для классификации
+Site analysis files	Файлы анализа участка
+Calculation interrupted	Расчёт прерван
+Open VPC…	Открыть VPC…
+In a browser select the VPC and its LAS or LAZ tiles together.	В браузере выберите VPC и его плитки LAS или LAZ вместе.
+Use as terrain	Как рельеф
+Reading point cloud…	Чтение облака точек…
+Raster size	Размер растра
 open the catalogue	открыть каталог
 open the demo	открыть демо
 open the window	открыть окно

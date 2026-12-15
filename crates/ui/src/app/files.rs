@@ -810,6 +810,8 @@ impl LiteApp {
         // странице и соседние файлы шейпфайла: браузер не видит папку.
         const BASE: [&str; 9] = ["planetx", "kml", "kmz", "tif", "tiff", "las", "laz", "csv", "pxaddin"];
         let mut kinds: Vec<&str> = BASE.to_vec();
+        #[cfg(all(feature = "import", not(target_arch = "wasm32")))]
+        kinds.push("vpc");
         kinds.extend(data::layers::EXTENSIONS);
         if cfg!(target_arch = "wasm32") {
             kinds.extend(data::layers::SIDECARS);
@@ -819,6 +821,8 @@ impl LiteApp {
         {
             let _ = ctx;
             if let Some(path) = rfd::FileDialog::new().add_filter(title, &kinds).pick_file() {
+                #[cfg(feature = "import")]
+                if self.raster_work.route(&path, ctx) { return; }
                 let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
                 match std::fs::read(&path) {
                     Ok(bytes) => {
@@ -1025,6 +1029,8 @@ impl LiteApp {
         files.sort_by_key(|f| !data::layers::is_sidecar(&f.path().to_string_lossy()));
         for file in files {
             let name = file.path().file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+            #[cfg(all(feature = "import", not(target_arch = "wasm32")))]
+            if self.raster_work.route(file.path().as_ref(), ctx) { continue; }
             #[cfg(not(target_arch = "wasm32"))]
             match file.bytes() {
                 Ok(bytes) => {

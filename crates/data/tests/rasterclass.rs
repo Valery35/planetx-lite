@@ -11,6 +11,37 @@ use data::rasterclass::{self, Problem, Run, Source};
 use terrio::{DataType, Raster, RasterConfig, RasterDataset, RasterWriteOptions};
 
 const SIDE: usize = 60;
+
+#[test]
+fn zero_weight_missing_neighbor_does_not_hide_pixel() {
+    let at = |x: usize, y: usize| if (x, y) == (1, 0) { f32::NAN } else { 42.0 };
+    assert_eq!(data::grid::blend(2, 2, 0.5, 0.5, at), 42.0);
+    assert_eq!(data::grid::blend(2, 2, 1.5, 1.5, at), 42.0);
+    assert!(data::grid::blend(2, 2, 1.0, 0.5, at).is_nan());
+}
+
+// GDAL 3.13, EPSG:4326. Два канала 0..15 и 15..30 без NoData.
+// Маска общая, последняя полоса короткая. COG получен через gdal.Translate.
+#[cfg(feature = "import")]
+#[test]
+fn internal_mask_in_strips_and_cog() -> Result<(), String> {
+    for bytes in [include_bytes!("fixtures/mask-strip.tif").as_slice(), include_bytes!("fixtures/mask-cog.tif").as_slice()] {
+        let grid = data::grid::Grid::read(bytes.to_vec(), "masked.tif")?;
+        let src = Source::read(bytes, "masked.tif").map_err(|_| "source")?;
+        assert_eq!(src.labels(), ["Band 1", "Band 2"]);
+        for i in 0..15 {
+            let values = src.values_at(57.0 - (i / 5) as f64 * 0.01 - 0.005, 60.0 + (i % 5) as f64 * 0.01 + 0.005);
+            if matches!(i, 1 | 7 | 14) {
+                assert!(grid.values[i].is_nan(), "masked pixel {i}");
+                assert!(values.is_none());
+            } else {
+                assert_eq!(grid.values[i], i as f32);
+                assert_eq!(values, Some(vec![i as f64, (15 + i) as f64]));
+            }
+        }
+    }
+    Ok(())
+}
 const LEFT: [(usize, usize); 3] = [(10, 10), (30, 12), (50, 8)];
 const RIGHT: [(usize, usize); 3] = [(10, 50), (30, 48), (50, 52)];
 
