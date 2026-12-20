@@ -11,7 +11,7 @@
   от 4 ноября).
   - Всегда, каждый выпуск: выпуск GitHub, Dropbox, сайт informpp.ru
     («Что нового» и главная), Telegram @qgis_isolines, ВК (запись
-    на стене, статья - только для крупного выпуска), Mastodon, X,
+    на стене, статья - только для крупного выпуска), X,
     LinkedIn, Facebook, каталог QGIS (только модуль). Выпуск
     RustPlanetX идёт ещё и в Telegram t.me/rustgis, решение автора
     от 12 ноября 2026 года.
@@ -81,7 +81,7 @@
   ИИ, на форуме это запрещено. 6 ноября 2026 года.
 - Discourse (форумы Rust и OSGeo). Ответ в своей теме - fetch POST
   /posts.json {topic_id, raw} с X-CSRF-Token из meta csrf-token.
-- Mastodon. Предел поста - 500 знаков, подсказку тегов закрывает пробел.
+- Mastodon на en.osm.town только для обновлений, в которых добавлено что-то новое по данным OpenStreetMap. Общие анонсы без таких изменений там воспринимаются как спам. Предел поста - 500 знаков, подсказку тегов закрывает пробел.
 - OSGeo Discourse. В главный раздел QGIS темы не ставятся,
   его подразделы - языковые и региональные.
 - This Week in Rust берёт проекты только из r/rust.
@@ -92,11 +92,14 @@
 
 ### PlanetX 1.49.0, PlanetX Lite 0.34.0 и RustPlanetX 0.9.0, 20 декабря 2026 года
 
-Наблюдения GBIF и пример маршрута чайки, прогноз пролётов спутников, гидропосты и приливы, тропические циклоны, датчики воздуха и аномалии температуры поверхности океана.
+Биоразнообразие GBIF и пример маршрута чайки, пролёты спутников над заданным местом, гидропосты и приливы, тропические циклоны, датчики воздуха и аномалии температуры поверхности океана.
 
 - [PlanetX для QGIS](https://github.com/Valery35/planetx/releases/tag/v1.49.0) · [Архив плагина](https://github.com/Valery35/planetx/releases/download/v1.49.0/planetx-1.49.0.zip)
 - [PlanetX Lite](https://github.com/Valery35/planetx-lite/releases/tag/v0.34.0) · [Веб-версия](https://valery35.github.io/planetx-lite/) · [Сборки](https://github.com/Valery35/planetx-lite/actions/runs/50648539548)
 - [RustPlanetX](https://github.com/Valery35/rustplanetx/releases/tag/v0.9.0) · [Заявка в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/150)
+
+- [Каталог QGIS](https://plugins.qgis.org/plugins/planetx/version/1.49.0/) · [X](https://x.com/Valery35/status/2134735651677298789) · [Facebook](https://www.facebook.com/valery35/posts/pfbid0tg3dppAVQViLAi3oMF3hXczX3vjXV3wDpcwSjtUPXvhHudcXackaHTGkCmypepYl) · [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7540500581816246272/) · [VK](https://vk.ru/wall-241229428_95)
+- 21 декабря 2026 года. Анонс на en.osm.town удалён по просьбе автора. В выпуске нет изменений по данным OSM.
 
 ### PlanetX Lite 0.33.0, 15 декабря 2026 года
 
