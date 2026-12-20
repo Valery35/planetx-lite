@@ -7,6 +7,42 @@
 use super::*;
 
 impl LiteApp {
+    pub(super) fn step_feeds(&mut self, ctx: &egui::Context, now: f64) {
+        use crate::dots::Layer;
+        let keys = self.dots.keys();
+        if let Some(points) = self.dots.tide_stations() {
+            let pose = &self.nav.pose;
+            if self.tide_readings.step(points, (pose.lat, pose.lon, pose.distance), now,
+                &|limit| (self.loaders.request)(limit)) {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            }
+        } else {
+            self.tide_readings = Default::default();
+        }
+        self.feed_views.retain(|f, _| keys.contains(&Layer::Observation(*f)));
+        for layer in keys {
+            let Layer::Observation(feed) = layer else { continue };
+            let pose = &self.nav.pose;
+            let mut urls = feed.urls(pose.lat, pose.lon, pose.distance);
+            if feed == crate::observations::Feed::Gbif {
+                for url in &mut urls {
+                    url.push_str(&self.gbif_filter.suffix);
+                }
+            }
+            let entry = self.feed_views.entry(feed).or_insert((Vec::new(), now));
+            if entry.0 != urls {
+                *entry = (urls, now + 0.55);
+                self.dots.set_data(layer, crate::dots::Data::Observations(Vec::new(), Vec::new()));
+            }
+            if entry.0.is_empty() { continue; }
+            if now >= entry.1 {
+                self.dots.query(layer, &entry.0, &|limit| (self.loaders.request)(limit));
+                entry.1 = now + 600.0;
+            }
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(entry.1 - now));
+        }
+    }
+
     /// Рейс самосвалов демо, как `_play_model_trucks` и `_haul_loop`
     /// модуля: шкала-момент в начале рейса, ×[`HAUL_RATE`], показ идёт.
     /// Момент у конца рейса или до его начала - снова начало. Пути

@@ -219,6 +219,7 @@ pub enum Action {
     RemoveExtra(Extra),
     /// Объекты строки в рамке вида - слоями «Моих слоёв».
     ExtraToLayers(Extra),
+    GbifFilter,
     /// Новые строки векторной основы.
     Rows(BTreeSet<Row>),
     /// Группу векторной основы убрать с глобуса: её строки снимаются,
@@ -541,6 +542,10 @@ pub fn panel(ui: &mut egui::Ui, lang: Lang, state: &State<'_>, menu_open: &mut O
             }
             // «В проект QGIS…» строки витрины модуля: точки и линии в рамке
             // вида - слоями «Моих слоёв».
+            if extra.key() == "gbif" && ui.button(tr(lang, "Species and year · GBIF")).clicked() {
+                out.push(Action::GbifFilter);
+                return true;
+            }
             if matches!(extra, Extra::Dots(_))
                 && on
                 && ui.button(tr(lang, crate::edition::to_layers("View objects to My layers"))).on_hover_text(tr(lang, crate::edition::to_layers_tip("Points and lines of the layer in the frame of the view become layers of «My layers» with the fields of the Objects window and the colours of the globe."))).clicked()

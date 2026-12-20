@@ -120,6 +120,7 @@ impl LiteApp {
                 Action::Catalog => self.catalog.open = !self.catalog.open,
                 Action::Volumes(name) => self.volumes = Some(crate::volumecalc::VolumeCalc::new(name)),
                 Action::Isolines(name) => self.raster_isolines(&name),
+                Action::GbifFilter => self.gbif_filter.open(),
                 Action::ExtraToLayers(extra) => self.extra_to_layers(extra),
                 Action::Bathymetry(name) => {
                     self.close_side();

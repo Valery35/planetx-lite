@@ -22,6 +22,11 @@ developer.
 
 ## Network requests
 
+When enabled, observation layers query GBIF, USGS and Sensor.Community
+with a rounded map area. GBIF receives any species name and year you enter.
+NOAA receives a station ID for tides. NASA and GBIF receive tile coordinates.
+Esri serves the active tropical cyclone forecast.
+
 To display maps and search for places, the application requests data from
 third-party services. Like any HTTP client, it sends the request itself,
 your IP address (inherent to any internet connection) and a `User-Agent`
@@ -82,6 +87,11 @@ PlanetX Lite не собирает персональные данные, не �
   сами. Они остаются на вашем компьютере.
 
 ## Сетевые запросы
+
+Включённые слои наблюдений передают округлённые границы участка в GBIF,
+USGS и Sensor.Community. GBIF также получает введённые название вида и год.
+Для приливов в NOAA передаётся номер станции. NASA и GBIF получают номера
+тайлов. У Esri запрашивается прогноз по действующим тропическим циклонам.
 
 Чтобы показывать карты и искать места, программа запрашивает данные у
 сторонних сервисов. Как любой HTTP-клиент, она передаёт сам запрос, ваш

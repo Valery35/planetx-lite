@@ -769,7 +769,7 @@ impl LiteApp {
                 _ => None,
             })
             .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
-        let extent = [self.marks.extent(), self.tracks.span(), self.data_layers.extent(), themes].into_iter().flatten().reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        let extent = [self.marks.extent(), self.tracks.span(), self.data_layers.extent(), themes, self.dots.observation_span()].into_iter().flatten().reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
         self.timebar.set_extent(extent);
     }
 

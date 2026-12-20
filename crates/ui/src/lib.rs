@@ -33,6 +33,7 @@ pub mod cutaway;
 pub mod demos;
 pub mod edition;
 pub mod dots;
+mod observations;
 pub mod etomesto;
 pub mod events;
 pub mod export;

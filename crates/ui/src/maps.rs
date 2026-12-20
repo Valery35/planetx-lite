@@ -96,7 +96,7 @@ pub struct Entry {
 /// Строки: темы GIBS в порядке `gallery_items` модуля, за ними слои
 /// в порядке `LAYERS`. «Повторяемости воды» в списке
 /// каталога модуля нет, её нет и здесь.
-pub const ALL: [Entry; 51] = [
+pub const ALL: [Entry; 53] = [
     Entry {
         key: "clouds",
         name: "Clouds",
@@ -454,6 +454,8 @@ pub const ALL: [Entry; 51] = [
         group: Group::Terrain,
         source: "Terrarium",
     },
+    Entry { key: "gbif_density", name: "Biodiversity · observation density", tip: "Density of GBIF records, not population size.", group: Group::Life, source: "GBIF" },
+    Entry { key: "sst_delta", name: "Sea surface temperature anomaly", tip: "Latest sea surface temperature departure from climatology.", group: Group::Water, source: "NASA GIBS · GHRSST MUR" },
 ];
 
 /// Карта из службы WMS, `core/wms.py` модуля: ключ и имя кэша, шаблон

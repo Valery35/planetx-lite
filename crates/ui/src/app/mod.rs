@@ -502,6 +502,9 @@ pub struct LiteApp {
     sat_shown: Vec<(usize, DVec3)>,
     /// Загрузчики Overpass строк «Шахты и карьеры OSM» и «ЛЭП, кабели
     /// и трубопроводы OSM».
+    gbif_filter: crate::observations::Filter,
+    tide_readings: crate::observations::TideReadings,
+    feed_views: std::collections::BTreeMap<crate::observations::Feed, (Vec<String>, f64)>,
     osm_mines: Option<crate::overpass::Overpass<data::mining::Item>>,
     osm_infra: Option<crate::overpass::Overpass<data::infra::Item>>,
     overpass_mirrors: crate::overpass::Mirrors,
@@ -1366,6 +1369,9 @@ impl LiteApp {
             live_labels: Vec::new(),
             sat_points: Vec::new(),
             sat_shown: Vec::new(),
+            gbif_filter: Default::default(),
+            tide_readings: Default::default(),
+            feed_views: Default::default(),
             osm_mines: None,
             osm_infra: None,
             overpass_mirrors: crate::overpass::Mirrors::default(),
@@ -2596,7 +2602,7 @@ impl LiteApp {
         if let (Some((px, py, ppp)), Some(sats)) = (pixel, self.plugged.values().find_map(|l| l.satellites()))
             && let Some(number) = self.satellite_under(px, py, ppp)
             && let Some(index) = sats.swarm.index_of(number)
-            && let Some(feature) = sats.values(self.lang, index, self.satellite_moment())
+            && let Some(feature) = sats.values(self.lang, index, self.satellite_moment(), self.nav.pose.lat, self.nav.pose.lon)
         {
             groups.push((tr(self.lang, "Satellites").to_string(), vec![feature]));
         }
@@ -2719,6 +2725,7 @@ impl LiteApp {
     fn dialogs(&mut self, ctx: &egui::Context, now: f64) {
         let lang = self.lang;
         self.terms_window(ctx);
+        self.gbif_filter.show(ctx, self.lang);
         // Строка-окно каталога: окно у точки взгляда, как пункт меню.
         if let Some(tool) = self.pending_tool.take() {
             use crate::globemenu::Choice;
@@ -3614,10 +3621,15 @@ impl LiteApp {
             self.labels.set_layers_sided(&labels, &sides);
         }
         let data_lines = std::mem::take(&mut self.data_layers.lines_dirty);
-        if self.dots.dirty || self.geo.lines_dirty || data_lines {
+        if self.dots.dirty {
+            self.time_extent();
+        }
+        let paths_changed = self.timebar.window() != self.dots_window &&
+            self.dots.keys().iter().any(|l| matches!(l, crate::dots::Layer::Observation(crate::observations::Feed::Gulls)));
+        if self.dots.dirty || self.geo.lines_dirty || data_lines || paths_changed {
             self.geo.lines_dirty = false;
             self.labels.set_plates(&self.dots.plate_names());
-            let mut sets = self.dots.line_sets();
+            let mut sets = self.dots.line_sets(self.timebar.window());
             sets.extend(self.geo.line_set());
             sets.extend(self.data_layers.line_set());
             sets.extend(self.plugged.values().filter_map(|l| l.lines()));
@@ -4367,6 +4379,7 @@ impl eframe::App for LiteApp {
         self.point_windows(&ctx);
         self.step_calcs(&ctx, now);
         self.step_satellites(now);
+        self.step_feeds(&ctx, now);
         self.step_overpass(now);
         self.step_parcels();
         self.step_plugged(&ctx, now);

@@ -2798,3 +2798,33 @@ No grid points in the area.	В участке нет узлов.
 Visibility and radio visibility in a circle or polygon.	Видимость и радиовидимость в круге или многоугольнике.
 {share} of the circle area is visible. The computation step is {step} m.	Видно {share} площади круга. Шаг расчёта {step} м.
 What is seen from the point in a circle of the given radius.	Что видно из точки в круге заданного радиуса.
+No observations	Нет наблюдений
+Observation download failed	Ошибка загрузки наблюдений
+Passes over map centre	Пролёты над центром карты
+GBIF · All observations	GBIF · Все наблюдения
+Up to 200 records near the map centre below 15 km. Select a point for the date, record and photo links. Zoom in to narrow the search.	До 200 находок вокруг центра карты при расстоянии до 15 км. Приблизьте карту для уточнения. Щелчок покажет дату и ссылки на запись и фото.
+GBIF · Plants	GBIF · Растения
+GBIF · Birds	GBIF · Птицы
+GBIF · Mammals	GBIF · Млекопитающие
+GBIF · Ray-finned fish	GBIF · Лучепёрые рыбы
+GBIF · Insects	GBIF · Насекомые
+GBIF · Fungi	GBIF · Грибы
+Gull migration · GPS	Миграции чаек · GPS
+GPS fixes for gull L907124, up to 200 observations from LBBG_ADULT. Use the timeline.	До 200 GPS-отметок чайки L907124 из LBBG_ADULT. Используйте шкалу времени.
+River discharge · US	Расход воды · США
+Up to 200 latest USGS readings near the centre below 150 km. Check the station date and units.	До 200 последних показаний USGS у центра карты при расстоянии до 150 км. Сверяйте дату и единицы измерения.
+River stage · US	Уровень воды · США
+Tide stations · NOAA	Приливные посты · NOAA
+Select a tidal station for NOAA water levels and tide predictions.	Щёлкните по посту для перехода к уровням воды и прогнозу приливов NOAA.
+Tropical cyclones · forecast	Тропические циклоны · прогноз
+Forecast positions and wind speed from active advisories. The layer is empty when there are no storms.	Прогнозные положения и скорость ветра по действующим сводкам. При отсутствии циклонов слой пуст.
+Air sensors · PM2.5 / PM10	Датчики воздуха · PM2.5 / PM10
+Outdoor citizen sensors below 30 km. Concentrations in µg/m³.	Уличные датчики сообщества при расстоянии до 30 км. Концентрации в мкг/м³.
+Biodiversity · observation density	Биоразнообразие · плотность наблюдений
+Density of GBIF records, not population size.	Плотность записей GBIF. По ней нельзя судить о численности видов.
+Sea surface temperature anomaly	Аномалия температуры поверхности моря
+Latest sea surface temperature departure from climatology.	Отклонение температуры поверхности моря от климатической нормы по последним данным.
+Species and year · GBIF	Вид и год · GBIF
+Scientific name	Научное название
+Observation year	Год наблюдения
+Apply	Применить

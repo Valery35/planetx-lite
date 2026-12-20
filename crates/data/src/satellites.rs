@@ -471,3 +471,34 @@ pub fn heading(point: V3, velocity: V3) -> f64 {
     let north = [-sla * clo, -sla * slo, cla];
     dot(velocity, east).atan2(dot(velocity, north)).to_degrees().rem_euclid(360.0)
 }
+
+
+/// Candidate optical windows. Sample every 30 s for 24 hours, use
+/// WGS84 vertical and a cylindrical Earth shadow, ignore clouds.
+pub fn visible_passes(s: &Swarm, index: usize, seconds: f64, lat: f64, lon: f64) -> Vec<(f64, f64, f64)> {
+    let mut arcs: Vec<(f64, f64, f64)> = Vec::new();
+    let eye = crate::subsurface::geodetic_to_ecef(lat, lon, 0.0);
+    let (a, b) = (lat.to_radians(), lon.to_radians());
+    let up = [a.cos() * b.cos(), a.cos() * b.sin(), a.sin()];
+    for i in 0..=2880 {
+        let t = seconds + f64::from(i * 30);
+        let sun = crate::insolation::sun_direction(t);
+        if dot(up, sun) > (-6.0_f64).to_radians().sin() {
+            continue;
+        }
+        let Some((p, _)) = s.motion(index, t) else { continue };
+        let ray = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+        let angle = (dot(ray, up) / dot(ray, ray).sqrt()).clamp(-1.0, 1.0).asin().to_degrees();
+        let along = dot(p, sun);
+        if angle < 10.0 || (along < 0.0 && dot(p, p) - along * along < A * A) {
+            continue;
+        }
+        if let Some(last) = arcs.last_mut() && t <= last.1 + 30.0 {
+            last.1 = t;
+            last.2 = last.2.max(angle);
+        } else {
+            arcs.push((t, t, angle));
+        }
+    }
+    arcs
+}

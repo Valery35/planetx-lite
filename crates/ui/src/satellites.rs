@@ -256,7 +256,7 @@ impl Satellites {
     }
 
     /// Поля окна «Объекты» спутника index на момент.
-    pub fn values(&self, lang: Lang, index: usize, moment: f64) -> Option<(String, Vec<(String, String)>)> {
+    pub fn values(&self, lang: Lang, index: usize, moment: f64, lat: f64, lon: f64) -> Option<(String, Vec<(String, String)>)> {
         let info = self.swarm.info(index, moment)?;
         let names = group_names(lang);
         let group = names.iter().find(|(k, _, _)| *k == info.group).map_or(info.group.clone(), |(_, n, _)| n.to_string());
@@ -267,6 +267,15 @@ impl Satellites {
             (tr(lang, "Speed").to_string(), trf(lang, "{value} km/s", &[("value", &format!("{:.2}", info.speed))])),
             (tr(lang, "Elements age").to_string(), trf(lang, "{value} d", &[("value", &format!("{:.1}", info.age))])),
         ];
+        let mut values = values;
+        let arcs = data::satellites::visible_passes(&self.swarm, index, moment, lat, lon);
+        values.push((tr(lang, "Passes over map centre").into(), format!("{lat:.4}, {lon:.4} · UTC · 24 h · ≥10°")));
+        if arcs.is_empty() {
+            values.push(("UTC".into(), "—".into()));
+        }
+        for (a, b, peak) in arcs {
+            values.push(("UTC".into(), format!("{} – {} · {peak:.1}°", scene::when::text(a), scene::when::text(b))));
+        }
         Some((info.name, values))
     }
 }

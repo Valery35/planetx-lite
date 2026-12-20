@@ -608,6 +608,32 @@
    "fallback": "esri"
   },
   {
+   "key": "gbif_density",
+   "name_ru": "Биоразнообразие · плотность наблюдений",
+   "name_en": "Biodiversity · observation density",
+   "url": "https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@1x.png?style=classic.point",
+   "max_level": 14,
+   "credit": "GBIF",
+   "terms": "https://www.gbif.org/",
+   "group": "tiles",
+   "kind": "overlay",
+   "projection": "webmercator",
+   "warn": false
+  },
+  {
+   "key": "sst_delta",
+   "name_ru": "Аномалия температуры поверхности моря",
+   "name_en": "Sea surface temperature anomaly",
+   "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature_Anomalies/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png",
+   "max_level": 7,
+   "credit": "NASA GIBS · GHRSST MUR",
+   "terms": "https://worldview.earthdata.nasa.gov/",
+   "group": "tiles",
+   "kind": "overlay",
+   "projection": "webmercator",
+   "warn": false
+  },
+  {
    "key": "sea_marks",
    "name_ru": "Морские знаки",
    "name_en": "Sea marks",

@@ -31,12 +31,14 @@ use globe_core::navigation::Navigator;
 
 use crate::i18n::{Lang, tr, trf};
 use crate::identify::Feature;
+use crate::observations::{Feed,Point};
 
 /// Слой точек.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Layer {
     Quakes,
     Metar,
+    Observation(Feed),
     Volcanoes,
     Fires,
     Faults,
@@ -75,10 +77,25 @@ const FIRES_TIP: &str = "Fire spots of the last 24 hours from VIIRS images of th
 const NEAR: usize = 20;
 
 impl Layer {
-    pub const ALL: [Layer; 15] = [Layer::Metar, Layer::Quakes, Layer::Volcanoes, Layer::Fires, Layer::Faults, Layer::Plates, Layer::Cables, Layer::Plants, Layer::Deposits, Layer::MagPoles, Layer::MagDecl, Layer::PlateMotion, Layer::Iscgem, Layer::OsmMines, Layer::InfraOsm];
+    pub const ALL: [Layer; 28] = [Layer::Metar,
+        Layer::Observation(Feed::Gbif),
+        Layer::Observation(Feed::Flora),
+        Layer::Observation(Feed::Birds),
+        Layer::Observation(Feed::Mammals),
+        Layer::Observation(Feed::Fish),
+        Layer::Observation(Feed::Insects),
+        Layer::Observation(Feed::Fungi),
+        Layer::Observation(Feed::Gulls),
+        Layer::Observation(Feed::FlowUs),
+        Layer::Observation(Feed::StageUs),
+        Layer::Observation(Feed::Tides),
+        Layer::Observation(Feed::Cyclones),
+        Layer::Observation(Feed::DustPm),
+        Layer::Quakes, Layer::Volcanoes, Layer::Fires, Layer::Faults, Layer::Plates, Layer::Cables, Layer::Plants, Layer::Deposits, Layer::MagPoles, Layer::MagDecl, Layer::PlateMotion, Layer::Iscgem, Layer::OsmMines, Layer::InfraOsm];
 
     pub fn key(self) -> &'static str {
         match self {
+            Layer::Observation(f) => f.source().id,
             Layer::Metar => "metar",
             Layer::Quakes => "quakes",
             Layer::Volcanoes => "volcanoes",
@@ -104,12 +121,27 @@ impl Layer {
     /// Строки каталога после карт, порядок `LAYERS` витрины модуля.
     /// Пожары - карта витрины группы «Планета огня», они стоят перед
     /// темами огня отдельно.
-    pub const CATALOG: [Layer; 14] = [Layer::Metar, Layer::Quakes, Layer::Iscgem, Layer::Plates, Layer::Faults, Layer::PlateMotion, Layer::Volcanoes, Layer::MagPoles, Layer::MagDecl, Layer::Deposits, Layer::OsmMines, Layer::Plants, Layer::InfraOsm, Layer::Cables];
+    pub const CATALOG: [Layer; 27] = [Layer::Metar,
+        Layer::Observation(Feed::Gbif),
+        Layer::Observation(Feed::Flora),
+        Layer::Observation(Feed::Birds),
+        Layer::Observation(Feed::Mammals),
+        Layer::Observation(Feed::Fish),
+        Layer::Observation(Feed::Insects),
+        Layer::Observation(Feed::Fungi),
+        Layer::Observation(Feed::Gulls),
+        Layer::Observation(Feed::FlowUs),
+        Layer::Observation(Feed::StageUs),
+        Layer::Observation(Feed::Tides),
+        Layer::Observation(Feed::Cyclones),
+        Layer::Observation(Feed::DustPm),
+        Layer::Quakes, Layer::Iscgem, Layer::Plates, Layer::Faults, Layer::PlateMotion, Layer::Volcanoes, Layer::MagPoles, Layer::MagDecl, Layer::Deposits, Layer::OsmMines, Layer::Plants, Layer::InfraOsm, Layer::Cables];
 
     /// Раздел каталога «Добавить данные».
     pub fn category(self) -> crate::layers::Category {
         use crate::layers::Category;
         match self {
+            Layer::Observation(f) => f.source().category,
             Layer::Metar => Category::Weather,
             Layer::Fires => Category::Fire,
             Layer::Cables | Layer::Plants | Layer::InfraOsm => Category::Infra,
@@ -122,6 +154,7 @@ impl Layer {
         use crate::thumbs::Recipe;
         let ramp = |c: Vec<[u8; 3]>| Some(Recipe::Ramp(c));
         match self {
+            Layer::Observation(f) => ramp(vec![f.source().color]),
             Layer::Metar => ramp(vec![data::metar::COLOR]),
             Layer::Fires => ramp(data::fires::FRP_STOPS.iter().map(|s| s.1).collect()),
             Layer::Quakes | Layer::Iscgem => ramp(data::quakes::DEPTH_STOPS.iter().map(|s| s.1).collect()),
@@ -150,7 +183,7 @@ impl Layer {
     /// Постоянные адреса сводок слоя.
     fn fixed_urls(self) -> &'static [&'static str] {
         match self {
-            Layer::Iscgem | Layer::OsmMines | Layer::InfraOsm => &[],
+            Layer::Observation(_) | Layer::Iscgem | Layer::OsmMines | Layer::InfraOsm => &[],
             Layer::Quakes => &[quakes::FEED],
             #[cfg(not(target_arch = "wasm32"))]
             Layer::Metar => &[data::metar::URL],
@@ -189,6 +222,7 @@ impl Layer {
 
     pub fn attribution(self) -> (&'static str, &'static str) {
         match self {
+            Layer::Observation(f) => f.source().credit,
             Layer::Metar => data::metar::CREDIT,
             Layer::Quakes => quakes::ATTRIBUTION,
             Layer::Volcanoes => volcanoes::ATTRIBUTION,
@@ -216,6 +250,7 @@ impl Layer {
             Layer::Volcanoes => {
                 "About 1200 volcanoes that erupted in the last 12 thousand years after the Global Volcanism Program list of the Smithsonian Institution. The colour is the time of the last eruption, the size is the volcano height. A click on a dot shows the volcano type, the year of the last eruption, the tectonic setting and the volcano page on the GVP site. The first switch-on downloads about 2 MB."
             }
+            Layer::Observation(f) => f.source().tip,
             Layer::Metar => "Latest METAR and SPECI observations from aviation weather stations. Select a dot to see the UTC observation time and reported weather. Reopen the layer to reload the feed.",
             Layer::Fires => FIRES_TIP,
             Layer::Faults => {
@@ -251,6 +286,7 @@ impl Layer {
     /// Источник второй строкой каталога, `SOURCES` модуля.
     pub fn source(self) -> &'static str {
         match self {
+            Layer::Observation(f) => f.source().credit.0,
             Layer::Metar => "NOAA Aviation Weather Center",
             Layer::Quakes => "USGS",
             Layer::Volcanoes => "Smithsonian GVP",
@@ -271,6 +307,7 @@ impl Layer {
     /// Название строки и группы окна «Объекты».
     pub fn name(self) -> &'static str {
         match self {
+            Layer::Observation(f) => f.source().title,
             Layer::Metar => "Weather stations",
             Layer::Quakes => "Earthquakes",
             Layer::Volcanoes => "Volcanoes",
@@ -357,6 +394,7 @@ fn short(v: f64) -> String {
 /// Данные слоя.
 pub enum Data {
     Quakes(Vec<Quake>),
+    Observations(Vec<Point>, Vec<Line>),
     Metar(Vec<data::metar::Station>),
     Volcanoes(Vec<Volcano>),
     Fires(Vec<Fire>),
@@ -457,6 +495,10 @@ impl Data {
     fn parse(layer: Layer, all: &[Vec<u8>]) -> Parsed {
         let bytes: &[u8] = all.first().map_or(&[], |b| b.as_slice());
         Ok(match layer {
+            Layer::Observation(Feed::Cyclones) if all.len() == 2 => {
+                Data::Observations(Feed::Cyclones.parse(&all[..1])?, crate::observations::cones(&all[1])?)
+            }
+            Layer::Observation(f) => Data::Observations(f.parse(all)?, Vec::new()),
             Layer::Metar => Data::Metar(data::metar::parse(bytes)?),
             Layer::Quakes => Data::Quakes(quakes::parse(bytes)),
             Layer::Volcanoes => Data::Volcanoes(volcanoes::parse(bytes)?),
@@ -502,6 +544,9 @@ impl Data {
 
     fn dots(&self) -> Vec<Dot> {
         match self {
+            Data::Observations(points, _) => points.iter().map(|p| Dot {
+                lat: p.lat, lon: p.lon, color: p.color, size: 7.0, time: p.time,
+            }).collect(),
             Data::Metar(stations) => stations.iter().map(|s| Dot {
                 lat: s.lat, lon: s.lon, color: data::metar::COLOR, size: 6.0,
                 time: scene::when::parse(&s.utc),
@@ -540,6 +585,10 @@ impl Data {
                     values.push(row("USGS page", e.url.clone()));
                 }
                 (if e.place.is_empty() { format!("M {:.1}", e.mag) } else { e.place.clone() }, values)
+            }
+            Data::Observations(points, _) => {
+                let p = points.get(n)?;
+                (p.title.clone(), p.fields.clone())
             }
             Data::Metar(stations) => {
                 let s = stations.get(n)?;
@@ -731,6 +780,11 @@ impl Dots {
             return;
         }
         self.layers.retain(|(l, _)| *l != layer);
+        if matches!(layer, Layer::Observation(_)) {
+            self.layers.push((layer, State::Ready(Data::Observations(Vec::new(),Vec::new()))));
+            self.dirty = true;
+            return;
+        }
         let asks = layer
             .urls()
             .iter()
@@ -751,14 +805,32 @@ impl Dots {
         }
     }
 
-    /// Убрать слой с глобуса.
+    /// Загружаем сводку по рамке после остановки камеры.
+    pub fn query(&mut self, layer: Layer, urls: &[String], request: &dyn Fn(u64) -> Box<dyn net::Request>) {
+        if let Some((_, state)) = self.layers.iter_mut().find(|(l, _)| *l == layer) {
+            *state = State::Asking(urls.iter().map(|url| {
+                let ask = request(layer.bytes());
+                ask.start(url);
+                (ask, None)
+            }).collect());
+            self.dirty = true;
+        }
+    }
+
     pub fn disable(&mut self, layer: Layer) {
         let before = self.layers.len();
         self.layers.retain(|(l, _)| *l != layer);
         self.dirty |= before != self.layers.len();
     }
 
-    /// Включённые слои.
+    /// Посты NOAA, которые можно дополнить показаниями.
+    pub fn tide_stations(&mut self) -> Option<&mut [Point]> {
+        self.layers.iter_mut().find_map(|(layer,state)| match (layer,state) {
+            (Layer::Observation(Feed::Tides),State::Ready(Data::Observations(p,_))) => Some(p.as_mut_slice()),
+            _=>None,
+        })
+    }
+
     pub fn keys(&self) -> Vec<Layer> {
         self.layers.iter().map(|(l, _)| *l).collect()
     }
@@ -839,13 +911,25 @@ impl Dots {
         error
     }
 
-    /// Линии включённых слоёв линий для картинок наложения, по порядку
-    /// включения.
-    pub fn line_sets(&self) -> Vec<Arc<Vec<Line>>> {
+    /// Охват времени наблюдений на глобусе.
+    pub fn observation_span(&self) -> Option<(f64, f64)> {
+        self.layers.iter().filter_map(|(_, state)| match state {
+            State::Ready(Data::Observations(points, _)) => Some(points),
+            _ => None,
+        }).flatten().filter_map(|p| p.time).map(|t| (t, t))
+            .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+    }
+
+    pub fn line_sets(&self, span: Option<(f64, f64)>) -> Vec<Arc<Vec<Line>>> {
         self.layers
             .iter()
-            .filter_map(|(_, s)| match s {
-                State::Ready(d) => d.lines().cloned(),
+            .filter_map(|(layer, s)| match (layer, s) {
+                (Layer::Observation(f @ (Feed::Gulls | Feed::Cyclones)), State::Ready(Data::Observations(points, areas))) => {
+                    let mut lines = areas.clone();
+                    lines.extend(f.paths(points, span));
+                    Some(Arc::new(lines))
+                }
+                (_, State::Ready(d)) => d.lines().cloned(),
                 _ => None,
             })
             .collect()
@@ -1080,6 +1164,30 @@ fn infra_feature(lang: Lang, item: &data::infra::Item) -> Feature {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn observations_export_preserves_records_across_dateline() -> Result<(), String> {
+        let layer = Layer::Observation(Feed::Gbif);
+        let sample = br#"{"results":[
+          {"key":123,"decimalLatitude":0,"decimalLongitude":179.99,"license":"CC0","eventDate":"2025-01-03T00:00:00Z"},
+          {"key":456,"decimalLatitude":0,"decimalLongitude":-179.99,"license":"CC BY","eventDate":"2025-01-04T00:00:00Z"},
+          {"key":789,"decimalLatitude":0,"decimalLongitude":0,"license":"CC0"}
+        ]}"#;
+        let data = Data::parse(layer, &[sample.to_vec()])?;
+        let dots = Dots {layers:vec![(layer,State::Ready(data))],dirty:true};
+        let bbox = [170.,-10.,-170.,10.];
+        let saved = dots.export(Lang::RU,layer,bbox,None);
+        let field = |key: &str| saved[0].fields.iter().position(|k| k == key).ok_or("missing field");
+        let (id, licence) = (field("gbif_id")?, field("license")?);
+        let records = saved[0].items.iter().map(|item| {
+            (item.values[id].as_str(),item.values[licence].as_str())
+        }).collect::<Vec<_>>();
+        assert_eq!(records,vec![("123","CC0"),("456","CC BY")]);
+        let (lo,hi) = dots.observation_span().ok_or("missing times")?;
+        assert_eq!(hi-lo,86400.);
+        assert_eq!(dots.export(Lang::RU,layer,bbox,Some((lo,lo+10.)))[0].items.len(),1);
+        Ok(())
+    }
 
     #[test]
     fn export_takes_objects_in_the_view_frame_and_time_window() {

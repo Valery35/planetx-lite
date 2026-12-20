@@ -257,3 +257,13 @@ fn feed_and_groups() {
     assert_eq!(satellites::size("starlink"), 3.0);
     assert!(satellites::DEFAULT_GROUPS.iter().all(|g| satellites::GROUPS.iter().any(|(k, _)| k == g)));
 }
+
+
+#[test]
+fn optical_window_matches_qgis() {
+    let t = iss_epoch();
+    let arcs = satellites::visible_passes(&swarm(&[ISS]), 0, t, 0.0, 0.0);
+    assert_eq!(arcs[0].0 - t, 63990.);
+    assert_eq!(arcs[0].1 - t, 64350.);
+    close(arcs[0].2, 36.07, 0.01);
+}

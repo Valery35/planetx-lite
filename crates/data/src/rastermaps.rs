@@ -601,7 +601,7 @@ const WAYMARKED_TERMS: &str = "https://hiking.waymarkedtrails.org/#help-legal";
 
 /// Наложения, `OVERLAYS` модуля. Адреса проверены модулем 18 октября
 /// 2026 года.
-pub const OVERLAYS: [Overlay; 6] = [
+pub const OVERLAYS: [Overlay; 8] = [
     Overlay {
         key: "sea_marks",
         url: "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
@@ -645,6 +645,8 @@ pub const OVERLAYS: [Overlay; 6] = [
         attribution: "© OpenStreetMap contributors, © waymarkedtrails.org (CC-BY-SA)",
         terms: WAYMARKED_TERMS,
     },
+    Overlay { key: "gbif_density", url: "https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@1x.png?style=classic.point", max_level: 14, attribution: "GBIF", terms: "https://www.gbif.org/" },
+    Overlay { key: "sst_delta", url: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature_Anomalies/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png", max_level: 7, attribution: "NASA GIBS · GHRSST MUR", terms: "https://worldview.earthdata.nasa.gov/" },
 ];
 
 /// Картинка наложения в слой вида: альфа картинки, цвет премножен.
