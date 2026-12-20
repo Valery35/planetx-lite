@@ -90,6 +90,15 @@
 
 ## Журнал публикаций
 
+### PlanetX 1.49.1, PlanetX Lite 0.34.1 и RustPlanetX 0.9.1, 21 декабря 2026 года
+
+Биоразнообразие. Шесть интервалов числа записей GBIF в ячейке. В общей легенде остаются включённые группы наблюдений и линия маршрута чайки.
+
+- [PlanetX 1.49.1](https://github.com/Valery35/planetx/releases/tag/v1.49.1) · [Каталог QGIS](https://plugins.qgis.org/plugins/planetx/version/1.49.1/). ZIP из каталога, GitHub и Dropbox совпал по SHA-256. Критических замечаний и предупреждений нет. Проверка Qt6 показывает красный значок и пустой список замечаний.
+- [PlanetX Lite 0.34.1](https://github.com/Valery35/planetx-lite/releases/tag/v0.34.1) · [Веб-версия](https://valery35.github.io/planetx-lite/) · [Сборки](https://github.com/Valery35/planetx-lite/actions/runs/50676091060). Семь файлов проверены по SHA256SUMS.
+- [RustPlanetX 0.9.1](https://github.com/Valery35/rustplanetx/releases/tag/v0.9.1) · [Заявка в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/150). Отдельные программы для трёх платформ совпали с общим пакетом.
+- В Dropbox обновлены папки PlanetX, PlanetX Lite и RustPlanetX. Задания уведомления автора в Telegram успешно завершены во всех трёх репозиториях.
+
 ### PlanetX 1.49.0, PlanetX Lite 0.34.0 и RustPlanetX 0.9.0, 20 декабря 2026 года
 
 Биоразнообразие GBIF и пример маршрута чайки, пролёты спутников над заданным местом, гидропосты и приливы, тропические циклоны, датчики воздуха и аномалии температуры поверхности океана.
