@@ -35,7 +35,7 @@ enum Scale {
     /// в логарифме значения.
     Bar { title: &'static str, stops: &'static [rastermaps::Stop], ticks: &'static [f64], log: bool },
     /// Строки с кружком цвета: заголовок, строки, подвал.
-    Rows { title: &'static str, rows: Vec<([u8; 3], &'static str)>, footer: &'static str, lines: bool },
+    Rows { title: &'static str, rows: Vec<([u8; 3], &'static str)>, footer: &'static str, line_from: usize },
     /// Тема GIBS: название с датой и шкала цветовой карты, если пришла.
     Theme { title: String, map: Option<data::gibs::Colormap> },
     /// Горизонтали: сечение в середине вида и цвет линии.
@@ -56,6 +56,22 @@ pub type ThemeScale = (&'static str, String, Option<data::gibs::Colormap>);
 
 /// Шкала карты картинками.
 fn scale_of(key: &str, kind: Kind) -> Option<Scale> {
+    // GBIF classic.point (classic-dot.mss). Counts refer to the current zoom.
+    if key == "gbif_density" {
+        return Some(Scale::Rows {
+            title: "GBIF · records per cell",
+            rows: vec![
+                ([255, 255, 0], "1–10"),
+                ([255, 204, 0], "11–100"),
+                ([255, 153, 0], "101–1 000"),
+                ([255, 102, 0], "1 001–10 000"),
+                ([214, 10, 0], "10 001–100 000"),
+                ([194, 0, 45], "> 100 000"),
+            ],
+            footer: "Cell size varies with zoom",
+            line_from: usize::MAX,
+        });
+    }
     match kind {
         Kind::Canopy(_) => Some(Scale::Bar { title: "Canopy height, m", stops: &crate::canopy::STOPS, ticks: &[0., 5., 10., 20., 30., 50.], log: false }),
         Kind::Field(f) => Some(Scale::Bar { title: crate::mapvalue::title(key), stops: f.stops, ticks: f.ticks, log: false }),
@@ -65,7 +81,7 @@ fn scale_of(key: &str, kind: Kind) -> Option<Scale> {
                 title: crate::mapvalue::title(key),
                 rows: classes.iter().map(|(code, c)| (*c, crate::mapvalue::class_name(code))).collect(),
                 footer: "Click - the class at the point",
-                lines: false,
+                line_from: usize::MAX,
             }),
             _ => None,
         },
@@ -90,6 +106,23 @@ fn scale_of(key: &str, kind: Kind) -> Option<Scale> {
 
 /// Шкала слоя точек или линий, `QuakeLegend`, `VolcanoLegend`,
 /// `FireLegend` и `FaultLegend` модуля. У границ плит и кабелей шкалы нет.
+fn gbif_scale(dots: &[Layer]) -> Option<Scale> {
+    use crate::observations::Feed;
+    let mut rows = Vec::new();
+    for feed in [Feed::Gbif, Feed::Flora, Feed::Birds, Feed::Mammals, Feed::Fish, Feed::Insects, Feed::Fungi] {
+        if dots.contains(&Layer::Observation(feed)) {
+            let source = feed.source();
+            rows.push((source.color, source.title));
+        }
+    }
+    let line_from = rows.len();
+    if dots.contains(&Layer::Observation(Feed::Gulls)) {
+        let source = Feed::Gulls.source();
+        rows.push((source.color, source.title));
+    }
+    (!rows.is_empty()).then_some(Scale::Rows { title: "GBIF · observations", rows, footer: "", line_from })
+}
+
 fn dots_scale(layer: Layer) -> Option<Scale> {
     Some(match layer {
         Layer::Quakes | Layer::Iscgem => Scale::Bar { title: "Focus depth, km", stops: &data::quakes::DEPTH_STOPS, ticks: &data::quakes::DEPTH_TICKS, log: false },
@@ -100,7 +133,7 @@ fn dots_scale(layer: Layer) -> Option<Scale> {
                 title: "Holocene volcanoes, GVP",
                 rows: data::volcanoes::PERIODS.iter().zip(names).map(|(p, n)| (p.2, n)).collect(),
                 footer: "Dot size - volcano height",
-                lines: false,
+                line_from: usize::MAX,
             }
         }
         Layer::Faults => Scale::Rows {
@@ -110,26 +143,26 @@ fn dots_scale(layer: Layer) -> Option<Scale> {
                 ([c[0], c[1], c[2]], crate::dots::fault_name(k))
             }).collect(),
             footer: "A click on a line - details",
-            lines: true,
+            line_from: 0,
         },
         Layer::Plants => Scale::Rows {
             title: "WRI power plants",
             rows: data::plants::FUELS.iter().enumerate().map(|(n, f)| (f.2, crate::dots::fuel_name(n))).collect(),
             footer: "Dot size - capacity",
-            lines: false,
+            line_from: usize::MAX,
         },
         // Размеры точек у модуля - строками ниже групп, у Lite их нет.
         Layer::Deposits => Scale::Rows {
             title: "USGS mineral deposits",
             rows: (0..=data::deposits::OTHER).map(|n| (data::deposits::color(n), crate::dots::deposit_group(n))).collect(),
             footer: "",
-            lines: false,
+            line_from: usize::MAX,
         },
         Layer::OsmMines => Scale::Rows {
             title: "OSM mines and quarries",
             rows: (0..=data::deposits::OTHER).map(|n| (data::deposits::color(n), crate::dots::deposit_group(n))).collect(),
             footer: "",
-            lines: false,
+            line_from: usize::MAX,
         },
         // ЛЭП и трубопроводы OSM, `InfraLegend` модуля. Пунктира у Lite нет,
         // подстанция - кружок, а не квадрат.
@@ -142,7 +175,7 @@ fn dots_scale(layer: Layer) -> Option<Scale> {
                 .chain(data::infra::SUBSTANCES.iter().map(|s| (s.2, crate::dots::infra_name(s.0))))
                 .collect(),
             footer: "Dot - substation",
-            lines: true,
+            line_from: 0,
         },
         Layer::Observation(_) | Layer::Metar | Layer::Plates | Layer::Cables | Layer::MagPoles | Layer::MagDecl | Layer::PlateMotion => return None,
     })
@@ -256,6 +289,9 @@ pub fn show(
     scales.extend(maps.iter().filter(|(_, k)| !(flat && matches!(k, Kind::Canopy(true)))).filter_map(|(k, kind)| scale_of(k, *kind).map(|s| ((!matches!(s, Scale::Cells { .. })).then_some(Closed::Map(row(k, *kind))), s))));
     if let Some((step, color)) = contours {
         scales.push((Some(Closed::Map("contours")), Scale::Contours { step, color }));
+    }
+    if let Some(scale) = gbif_scale(dots) {
+        scales.push((None, scale));
     }
     scales.extend(dots.iter().filter_map(|l| Some(((*l != Layer::Quakes).then_some(Closed::Dots(*l)), dots_scale(*l)?))));
     if scales.is_empty() {
@@ -409,12 +445,12 @@ pub fn show(
                         text(egui::pos2(x, y), footer, p.plate_text);
                     }
                 }
-                Scale::Rows { title, rows, footer, lines } => {
+                Scale::Rows { title, rows, footer, line_from } => {
                     text(egui::pos2(x, y), tr(lang, title), p.plate_text);
                     y += LINE;
-                    for (c, name) in rows {
+                    for (index, (c, name)) in rows.iter().enumerate() {
                         let mid = y + LINE / 2.0;
-                        if *lines {
+                        if index >= *line_from {
                             // Отрезок линии толщиной 2, «line» строк модуля.
                             painter.line_segment([egui::pos2(x + 2.0, mid), egui::pos2(x + 18.0, mid)], egui::Stroke::new(2.0, color(*c)));
                         } else {
@@ -455,4 +491,41 @@ pub fn show(
 fn contours_text(lang: Lang, step: f64) -> String {
     let index = data::contours::index_step(step);
     crate::i18n::trf(lang, "every {step} m, thicker every {index} m", &[("step", &data::contours::label_text(step)), ("index", &data::contours::label_text(index))])
+}
+
+#[cfg(test)]
+mod gbif_tests {
+    use super::*;
+    use crate::observations::Feed;
+
+    #[test]
+    fn density_palette() -> Result<(), &'static str> {
+        let key = "gbif_density";
+        let Some(Scale::Rows { rows, line_from, .. }) = crate::maps::kind(key).and_then(|kind| scale_of(key, kind)) else {
+            return Err("Missing density legend");
+        };
+        assert_eq!(rows.len(), 6);
+        assert!(line_from >= rows.len());
+        assert_eq!(rows[0], ([255, 255, 0], "1–10"));
+        assert_eq!(rows[5], ([194, 0, 45], "> 100 000"));
+        Ok(())
+    }
+
+    #[test]
+    fn active_symbols() -> Result<(), &'static str> {
+        let birds = Layer::Observation(Feed::Birds);
+        let gulls = Layer::Observation(Feed::Gulls);
+        assert!(gbif_scale(&[Layer::Observation(Feed::Tides)]).is_none());
+        let Some(Scale::Rows { rows, line_from, .. }) = gbif_scale(&[gulls, birds]) else {
+            return Err("Missing observation legend");
+        };
+        assert_eq!(line_from, 1);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], (Feed::Birds.source().color, "GBIF · Birds"));
+        assert_eq!(rows[1], (Feed::Gulls.source().color, "Gull migration · GPS"));
+        assert!(matches!(gbif_scale(&[gulls]), Some(Scale::Rows { line_from: 0, .. })));
+        assert!(matches!(gbif_scale(&[birds]), Some(Scale::Rows { line_from: 1, .. })));
+        assert!(gbif_scale(&[]).is_none());
+        Ok(())
+    }
 }
