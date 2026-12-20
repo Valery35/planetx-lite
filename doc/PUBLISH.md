@@ -90,6 +90,14 @@
 
 ## Журнал публикаций
 
+### PlanetX 1.49.0, PlanetX Lite 0.34.0 и RustPlanetX 0.9.0, 20 декабря 2026 года
+
+Наблюдения GBIF и пример маршрута чайки, прогноз пролётов спутников, гидропосты и приливы, тропические циклоны, датчики воздуха и аномалии температуры поверхности океана.
+
+- [PlanetX для QGIS](https://github.com/Valery35/planetx/releases/tag/v1.49.0) · [Архив плагина](https://github.com/Valery35/planetx/releases/download/v1.49.0/planetx-1.49.0.zip)
+- [PlanetX Lite](https://github.com/Valery35/planetx-lite/releases/tag/v0.34.0) · [Веб-версия](https://valery35.github.io/planetx-lite/) · [Сборки](https://github.com/Valery35/planetx-lite/actions/runs/50648539548)
+- [RustPlanetX](https://github.com/Valery35/rustplanetx/releases/tag/v0.9.0) · [Заявка в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/150)
+
 ### PlanetX Lite 0.33.0, 15 декабря 2026 года
 
 Калькулятор растров, чтение TIFF по участкам, GeoTIFF и COG с масками, просмотр локальных VPC. В анонсе на примере 0 м, −2 м и пропуска показано, как маска сохраняет обе высоты.
