@@ -90,6 +90,15 @@
 
 ## Журнал публикаций
 
+### PlanetX 1.50.0, PlanetX Lite 0.35.0 и RustPlanetX 0.10.0, 27 декабря 2026 года
+
+Редактор объектов. Точные размеры и привязки, трёхмерные здания по команде, передача слоёв в ГИС и сравнение расчётов до и после строительства.
+
+- [PlanetX 1.50.0](https://github.com/Valery35/planetx/releases/tag/v1.50.0) · [Каталог QGIS](https://plugins.qgis.org/plugins/planetx/version/1.50.0/). Проверены 90 шагов в QGIS 4.2.3. ZIP из каталога, GitHub и Dropbox совпал. При загрузке статус Approved был no, критических замечаний и предупреждений нет.
+- [PlanetX Lite 0.35.0](https://github.com/Valery35/planetx-lite/releases/tag/v0.35.0) · [Веб-версия](https://valery35.github.io/planetx-lite/) · [Сборки](https://github.com/Valery35/planetx-lite/actions/runs/52108559024). Семь файлов проверены по SHA256SUMS.
+- [RustPlanetX 0.10.0](https://github.com/Valery35/rustplanetx/releases/tag/v0.10.0) · [Заявка в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/156). Проверены три платформы и общий пакет. Все проверки заявки прошли.
+- Анонс редактора от 27 декабря. [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7542941737728651264/) · [X](https://x.com/Valery35/status/2137176253811597531) · [Facebook](https://www.facebook.com/valery35/posts/pfbid02mAKow2UqYeoyR5eC6PD3AMHbVyWcvXfWEcs7xfm1rjJA4sukXuag9Z8yuiHTKjhvl) · [ВКонтакте](https://vk.ru/wall-241229428_98). Проверены все четыре публикации. Уведомления автору в Telegram доставлены по отчётам рабочих процессов GitHub.
+
 ### PlanetX 1.49.1, PlanetX Lite 0.34.1 и RustPlanetX 0.9.1, 21 декабря 2026 года
 
 Биоразнообразие. Шесть интервалов числа записей GBIF в ячейке. В общей легенде остаются включённые группы наблюдений и линия маршрута чайки.
