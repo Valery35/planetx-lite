@@ -220,3 +220,27 @@ fn host_geojson_accepts_roundoff_but_rejects_out_of_range_longitude() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn host_geojson_requires_a_known_georeference() -> Result<(), String> {
+    use serde_json::json;
+
+    let point = json!({"type": "Point", "coordinates": [20, 30]});
+    let mut named = point.clone();
+    for name in ["ENGINEERING", "LOCAL:9", "EPSG:invalid"] {
+        named["crs"] = json!({"type": "name", "properties": {"name": name}});
+        assert!(data::layers::read_geojson_value(&named, "local").is_err(), "{name}");
+    }
+    named["crs"] = json!({"type": "link", "properties": {"href": "local.wkt"}});
+    assert!(data::layers::read_geojson_value(&named, "linked").is_err());
+    named["crs"] = serde_json::Value::Null;
+    assert!(data::layers::read_geojson_value(&named, "unknown").is_err());
+    for name in ["EPSG:4326", "urn:ogc:def:crs:OGC:1.3:CRS84", "urn:ogc:def:crs:EPSG::4326"] {
+        named["crs"] = json!({"type":"name", "properties":{"name":name}});
+        let layer = data::layers::read_geojson_value(&named, "earth")?.remove(0);
+        assert_eq!(layer.items[0].parts[0], [(30.0, 20.0)]);
+    }
+    let layer = data::layers::read_geojson_value(&point, "default")?.remove(0);
+    assert_eq!(layer.items[0].parts[0], [(30.0, 20.0)]);
+    Ok(())
+}

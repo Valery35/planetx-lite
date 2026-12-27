@@ -154,6 +154,12 @@ pub const DEFAULT: [Row; 2] = [Row::Borders, Row::Places];
 /// Разобранных векторных тайлов в памяти не больше стольких.
 const KEEP_TILES: usize = 3000;
 
+/// Локальные слои можно показать, пока границы из сети ещё в пути.
+struct Drawn {
+    uploaded: bool,
+    waiting_for_base: bool,
+}
+
 /// Векторная основа: включённые строки, разобранные тайлы и картинки
 /// линий тайлов глобуса.
 pub struct VectorBase {
@@ -166,9 +172,7 @@ pub struct VectorBase {
     /// Пришедшие, ещё не разобранные тайлы: разбор идёт в бюджете кадра,
     /// как подготовка картинок в пуле потоков у модуля.
     raw: HashMap<TileKey, Arc<Vec<u8>>>,
-    /// Тайлы глобуса, чья картинка готова: true - картинка в видеокарте,
-    /// false - рисовать нечего.
-    drawn: HashMap<TileKey, bool>,
+    drawn: HashMap<TileKey, Drawn>,
     /// Картинки в работе у рабочих потоков.
     pending: HashSet<TileKey>,
     /// Готовые картинки, которые ждут загрузки в видеокарту.
@@ -225,6 +229,7 @@ enum Source {
 
 /// Задание рабочего потока: картинка тайла key из тайлов sources.
 struct Job {
+    waiting_for_base: bool,
     generation: u64,
     key: TileKey,
     groups: HashSet<Group>,
@@ -269,6 +274,7 @@ struct ContourPart {
 
 /// Готовая картинка и разобранные по дороге тайлы.
 struct Done {
+    waiting_for_base: bool,
     /// Поколение набора групп. На странице работа идёт без потоков
     /// и устаревших результатов не бывает.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -302,7 +308,7 @@ fn work(job: Job) -> Done {
     let middle = if refs.is_empty() { None } else { linesets::draw(job.key, &refs) };
     let computed: Vec<Vec<u8>> = job.painters.iter().filter_map(|p| p(job.key)).filter(|r| r.len() == (lines::TILE_SIZE * lines::TILE_SIZE * 4) as usize).collect();
     if job.maps.is_empty() && middle.is_none() && computed.is_empty() {
-        return Done { generation: job.generation, key: job.key, decoded, painted: Vec::new(), contours: Vec::new(), picture: top };
+        return Done { waiting_for_base: job.waiting_for_base, generation: job.generation, key: job.key, decoded, painted: Vec::new(), contours: Vec::new(), picture: top };
     }
     let mut painted = Vec::new();
     let mut drawn_contours = Vec::new();
@@ -333,7 +339,7 @@ fn work(job: Job) -> Done {
         pieces.push(rastermaps::Piece { rgba: t, depth: 0, cell: (0, 0), opacity: 1.0 });
     }
     let picture = rastermaps::compose(&pieces);
-    Done { generation: job.generation, key: job.key, decoded, painted, contours: drawn_contours, picture }
+    Done { waiting_for_base: job.waiting_for_base, generation: job.generation, key: job.key, decoded, painted, contours: drawn_contours, picture }
 }
 
 /// Картинка горизонталей тайла c.key по тайлу высот source в записи
@@ -612,7 +618,7 @@ impl VectorBase {
         let mut out = Vec::new();
         let mut seen: HashSet<(&'static str, TileKey)> = HashSet::new();
         for key in draw {
-            if self.drawn.contains_key(key) {
+            if self.complete(key) {
                 continue;
             }
             for (id, kind) in &self.maps {
@@ -664,7 +670,7 @@ impl VectorBase {
         let mut out: Vec<(TileKey, f64)> = Vec::new();
         let mut seen: HashSet<TileKey> = HashSet::new();
         for key in draw {
-            if self.drawn.contains_key(key) {
+            if self.complete(key) {
                 continue;
             }
             for source in lines::sources(*key, &groups) {
@@ -693,7 +699,7 @@ impl VectorBase {
     /// вытесненная видеокартой, рисуется снова.
     pub fn step(&mut self, draw: &[TileKey], budget: f64, globe: &mut render::Globe) {
         let groups = self.line_groups();
-        self.drawn.retain(|k, on| !*on || globe.has_overlay(*k));
+        self.drawn.retain(|k, tile| !tile.uploaded || globe.has_overlay(*k));
         if !self.active() {
             return;
         }
@@ -723,18 +729,22 @@ impl VectorBase {
                     self.rasters.insert(k, Raster::Ready(r));
                 }
                 self.contour_pics.extend(done.contours);
-                self.finish(globe, done.key, done.picture);
+                self.finish(globe, done.key, done.picture, done.waiting_for_base);
             }
         }
         #[cfg(target_arch = "wasm32")]
         let threaded = false;
         for key in draw {
-            if self.drawn.contains_key(key) || self.pending.contains(key) {
+            if self.complete(key) || self.pending.contains(key) {
                 continue;
             }
-            let sources = job_sources(*key, &groups);
-            if !sources.iter().all(|s| self.tiles.contains_key(s) || self.raw.contains_key(s)) {
-                continue;
+            let mut sources = job_sources(*key, &groups);
+            let waiting_for_base = !sources.iter().all(|s| self.tiles.contains_key(s) || self.raw.contains_key(s));
+            if waiting_for_base {
+                if self.sets.is_empty() || self.drawn.contains_key(key) {
+                    continue;
+                }
+                sources.clear();
             }
             let mut maps = Vec::with_capacity(self.maps.len());
             for (id, kind) in &self.maps {
@@ -768,12 +778,13 @@ impl VectorBase {
                 continue;
             }
             let job = Job {
+                waiting_for_base,
                 maps,
                 sets: self.sets.clone(),
                 painters: self.painters.iter().map(|(_, p)| p.clone()).collect(),
                 generation: self.generation,
                 key: *key,
-                groups: groups.clone(),
+                groups: if waiting_for_base { HashSet::new() } else { groups.clone() },
                 sources: sources
                     .iter()
                     .filter_map(|s| match (self.tiles.get(s), self.raw.get(s)) {
@@ -805,7 +816,7 @@ impl VectorBase {
                 self.rasters.insert(k, Raster::Ready(r));
             }
             self.contour_pics.extend(done.contours);
-            self.finish(globe, done.key, done.picture);
+            self.finish(globe, done.key, done.picture, done.waiting_for_base);
             if start.elapsed().as_secs_f64() > budget {
                 break;
             }
@@ -827,16 +838,20 @@ impl VectorBase {
     }
 
     /// Картинка тайла готова: в видеокарту, если на ней что-то есть.
-    fn finish(&mut self, globe: &mut render::Globe, key: TileKey, picture: Option<Vec<u8>>) {
+    fn finish(&mut self, globe: &mut render::Globe, key: TileKey, picture: Option<Vec<u8>>, waiting_for_base: bool) {
         if let Some(rgba) = &picture {
             globe.set_overlay(key, lines::TILE_SIZE, lines::TILE_SIZE, rgba);
         }
-        self.drawn.insert(key, picture.is_some());
+        self.drawn.insert(key, Drawn { uploaded: picture.is_some(), waiting_for_base });
+    }
+
+    fn complete(&self, key: &TileKey) -> bool {
+        self.drawn.get(key).is_some_and(|tile| !tile.waiting_for_base)
     }
 
     /// Все картинки линий готовы для тайлов draw.
     pub fn ready(&self, draw: &[TileKey]) -> bool {
-        !self.active() || draw.iter().all(|k| self.drawn.contains_key(k))
+        !self.active() || draw.iter().all(|k| self.complete(k))
     }
 
     /// Строки и группы в текст настроек.
@@ -905,6 +920,18 @@ mod tests {
         assert!(job_sources((12, 3000, 1200), &v.line_groups()).is_empty());
         let w = VectorBase::default();
         assert!(!job_sources((12, 3000, 1200), &w.line_groups()).is_empty());
+    }
+
+    #[test]
+    fn local_overlay_still_requests_the_missing_base() {
+        let mut v = VectorBase::default();
+        let tile = (8, 255, 55);
+        v.drawn.insert(tile, super::Drawn { uploaded: true, waiting_for_base: true });
+        assert!(!v.wanted(&[tile]).is_empty());
+        assert!(!v.ready(&[tile]));
+        v.drawn.insert(tile, super::Drawn { uploaded: true, waiting_for_base: false });
+        assert!(v.wanted(&[tile]).is_empty());
+        assert!(v.ready(&[tile]));
     }
 
     #[test]

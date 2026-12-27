@@ -578,7 +578,9 @@ impl LiteApp {
                 };
                 let shown = if picture { Some(pictures_on.contains(&row.key)) } else { id.and_then(|id| self.data_layers.live_shown(id)) };
                 let usable = shown.is_some() && row.kind != crate::rustgislink::RowKind::Table;
-                let tip = if row.partial {
+                let tip = if row.kind == crate::rustgislink::RowKind::Local {
+                    tr(lang, "Local metres have no position on the globe. Georeference the layer in RustGIS first.")
+                } else if row.partial {
                     tr(lang, "RustGIS is reading this layer in parts. Choose Load All Features in RustGIS to show it on the globe.")
                 } else if row.kind == crate::rustgislink::RowKind::Table {
                     tr(lang, "A table without geometry does not go to the globe.")

@@ -44,6 +44,8 @@ pub enum Kind {
     /// Растр: на глобус - тайлами, их нарезает RustGIS в своём
     /// оформлении, как QGIS рисует растр модулю.
     Raster,
+    /// Инженерный чертёж без привязки к Земле.
+    Local,
     /// Таблица без геометрии и прочее - на глобус не идёт.
     Other,
 }
@@ -139,6 +141,9 @@ pub fn parse_state(text: &str) -> Option<State> {
                 "Raster" => Kind::Raster,
                 _ => Kind::Other,
             };
+            let local = l["localExtent"].is_array()
+                || (root["coordinateSystem"]["crs"] == "ENGINEERING" && l["extent"].is_null());
+            let kind = if local && kind != Kind::Other { Kind::Local } else { kind };
             Some(Layer {
                 id: l["id"].as_i64()?,
                 name: l["name"].as_str()?.to_string(),
@@ -150,7 +155,7 @@ pub fn parse_state(text: &str) -> Option<State> {
                     && l["loaded"].as_u64().unwrap_or(0) < l["features"].as_u64().unwrap_or(0),
                 renderer: l["renderer"].as_str().unwrap_or("").to_string(),
                 labels: l["labels"].as_str().unwrap_or("").to_string(),
-                extent: extent_of(&l["extent"]),
+                extent: if local { None } else { extent_of(&l["extent"]) },
             })
         })
         .collect();
@@ -579,6 +584,25 @@ pub fn same_view(a: (f64, f64, f64), b: (f64, f64, f64)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_metres_are_not_globe_layers() -> Result<(), String> {
+        let state = parse_state(r#"{"coordinateSystem":{"crs":"ENGINEERING"},"layers":[
+            {"id":1,"name":"A","type":"Point","localExtent":[20,30,20,30]},
+            {"id":2,"name":"B","type":"Point","localExtent":[100,50,100,50]},
+            {"id":3,"name":"C","type":"Raster"},
+            {"id":4,"name":"D","type":"Point","extent":[7,45,8,46]}
+        ]}"#).ok_or("state")?;
+        assert_eq!(state.layers.len(), 4);
+        for layer in &state.layers[..3] {
+            assert_eq!(layer.kind, Kind::Local);
+            assert!(!layer.drawn());
+            assert!(layer.extent.is_none());
+        }
+        assert!(state.layers[3].drawn());
+        Ok(())
+    }
+
     use serde_json::json;
 
     const LIST: &str = r#"{"activeMap":"World","center":{"lat":18.0,"lon":10.0},"extent":[-93.9,-52.8,113.9,69.9],"scale":88312391.0,

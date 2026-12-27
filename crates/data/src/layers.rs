@@ -502,7 +502,7 @@ pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
 
 /// Decode a host response without serializing and parsing its coordinates again.
 pub fn read_geojson_value(root: &serde_json::Value, name: &str) -> Result<Vec<LayerData>, String> {
-    let epsg = match root.get("crs").filter(|c| !c.is_null()) {
+    let epsg = match root.get("crs") {
         None => 4326,
         Some(crs) => {
             let name = crs.pointer("/properties/name").and_then(|v| v.as_str())

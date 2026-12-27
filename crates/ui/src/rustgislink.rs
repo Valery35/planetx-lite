@@ -1368,6 +1368,7 @@ pub enum RowKind {
     Polygons,
     Raster,
     Tiles,
+    Local,
     /// Таблица и прочее: на глобус не идёт.
     Table,
 }
@@ -1381,6 +1382,7 @@ impl RowKind {
             RowKind::Polygons => "polygons",
             RowKind::Raster => "raster",
             RowKind::Tiles => "tiles",
+            RowKind::Local => "no georeference",
             RowKind::Table => "table",
         }
     }
@@ -1596,6 +1598,7 @@ impl Bridge {
                     data::rustgis::Kind::Line => RowKind::Lines,
                     data::rustgis::Kind::Polygon => RowKind::Polygons,
                     data::rustgis::Kind::Raster => RowKind::Raster,
+                    data::rustgis::Kind::Local => RowKind::Local,
                     data::rustgis::Kind::Other => RowKind::Table,
                 },
                 extent: l.extent,

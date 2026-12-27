@@ -2588,6 +2588,8 @@ polygons	полигоны
 raster	растр
 tiles	тайлы
 table	таблица
+no georeference	нет геопривязки
+Local metres have no position on the globe. Georeference the layer in RustGIS first.	Локальные метры не задают положение на глобусе. Сначала выполните геопривязку слоя в RustGIS.
 A table without geometry does not go to the globe.	Таблица без геометрии на глобус не идёт.
 RustGIS is cutting the raster into tiles in its look.	RustGIS режет растр на тайлы в своём оформлении.
 A raster or tile layer of the open RustGIS project. It lies as tiles over the base map in its RustGIS look.	Растр или тайловый слой открытого проекта RustGIS. Он лежит тайлами поверх основы в оформлении RustGIS.
