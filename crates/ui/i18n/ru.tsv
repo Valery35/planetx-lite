@@ -2591,7 +2591,7 @@ table	таблица
 A table without geometry does not go to the globe.	Таблица без геометрии на глобус не идёт.
 RustGIS is cutting the raster into tiles in its look.	RustGIS режет растр на тайлы в своём оформлении.
 A raster or tile layer of the open RustGIS project. It lies as tiles over the base map in its RustGIS look.	Растр или тайловый слой открытого проекта RustGIS. Он лежит тайлами поверх основы в оформлении RustGIS.
-A layer of the open RustGIS project in its RustGIS colours. The check shows it on the globe, a double click flies to it, the «⋯» menu sets its opacity, labels and extrusion.	Слой открытого проекта RustGIS в цветах RustGIS. Флажок показывает его на глобусе, двойной щелчок даёт перелёт к нему, меню «⋯» задаёт непрозрачность, подписи и выдавливание.
+A layer of the open RustGIS project in its RustGIS colours. GeoJSON carries Z without vertical conversion. RustGIS does not send M through this interface. The check shows it on the globe, a double click flies to it, the «⋯» menu sets its opacity, labels and extrusion.	Слой открытого проекта RustGIS в цветах RustGIS. Флажок показывает его на глобусе, двойной щелчок даёт перелёт к нему, меню «⋯» задаёт непрозрачность, подписи и выдавливание. При обмене через GeoJSON отметки Z передаются без пересчёта по высоте. Значения M RustGIS через этот интерфейс не передаёт.
 The features of the layer are being read from RustGIS.	Объекты слоя читаются из RustGIS.
 Folder to the RustGIS project	Папку в проект RustGIS
 Every layer of the folder goes to the open RustGIS project as a new layer, with all fields.	Каждый слой папки уходит новым слоем в открытый проект RustGIS, со всеми полями.
@@ -2927,3 +2927,4 @@ Object group	Группа объектов
 Dimensions on map	Размеры на карте
 Set next edge	Задать следующее ребро
 Length and bearing	Длина и азимут
+RustGIS is reading this layer in parts. Choose Load All Features in RustGIS to show it on the globe.	RustGIS читает слой по частям. Чтобы показать его на глобусе, загрузите все объекты слоя в RustGIS (Load All Features).

@@ -71,6 +71,7 @@ pub struct Layer {
     pub kind: Kind,
     pub visible: bool,
     pub features: u64,
+    pub partial: bool,
     /// Название отрисовки: «Single Symbol», «Graduated Colors»…
     pub renderer: String,
     /// Поле подписей или пусто.
@@ -82,12 +83,12 @@ pub struct Layer {
 impl Layer {
     /// Векторный слой: глобус рисует его объекты сам.
     pub fn drawn(&self) -> bool {
-        matches!(self.kind, Kind::Point | Kind::Line | Kind::Polygon)
+        !self.partial && matches!(self.kind, Kind::Point | Kind::Line | Kind::Polygon)
     }
 
     /// Ключ объектов слоя: другой ключ - объекты читаются заново.
     pub fn data_key(&self) -> String {
-        format!("{}|{}|{:?}|{}", self.id, self.name, self.kind, self.features)
+        format!("{}|{}|{:?}|{}|{:?}", self.id, self.name, self.kind, self.features, self.extent)
     }
 
     /// Ключ стиля слоя: другой ключ - стиль читается заново. Стиль
@@ -144,6 +145,9 @@ pub fn parse_state(text: &str) -> Option<State> {
                 kind,
                 visible: l["visible"].as_bool().unwrap_or(true),
                 features: l["features"].as_u64().unwrap_or(0),
+                partial: matches!(kind, Kind::Point | Kind::Line | Kind::Polygon)
+                    && l["streamed"] == true
+                    && l["loaded"].as_u64().unwrap_or(0) < l["features"].as_u64().unwrap_or(0),
                 renderer: l["renderer"].as_str().unwrap_or("").to_string(),
                 labels: l["labels"].as_str().unwrap_or("").to_string(),
                 extent: extent_of(&l["extent"]),
@@ -474,6 +478,28 @@ impl Style {
         e.as_ref().and_then(|e| eval(e, props, 0).number()).filter(|x| x.is_finite())
     }
 
+    /// Только эти атрибуты нужны при расчёте цвета, даже если у слоя сотни полей.
+    pub fn color_fields(&self) -> std::collections::HashSet<&str> {
+        fn visit<'a>(e: &'a Value, depth: usize, out: &mut std::collections::HashSet<&'a str>) {
+            let Some(list) = e.as_array() else { return };
+            if depth > MAX_DEPTH { return; }
+            match list.first().and_then(Value::as_str) {
+                Some("get" | "has") => {
+                    if let Some(key) = list.get(1).and_then(Value::as_str) {
+                        out.insert(key);
+                    }
+                }
+                Some("literal") => {}
+                _ => for arg in list.iter().skip(1) { visit(arg, depth + 1, out); },
+            }
+        }
+        let mut fields = std::collections::HashSet::new();
+        for e in [&self.fill, &self.circle, &self.line].into_iter().flatten() {
+            visit(e, 0, &mut fields);
+        }
+        fields
+    }
+
     /// Цвет объекта: заливка, иначе круг точки, иначе линия.
     pub fn color_of(&self, props: &Map<String, Value>) -> Option<[u8; 4]> {
         Self::color(&self.fill, props).or_else(|| Self::color(&self.circle, props)).or_else(|| Self::color(&self.line, props))
@@ -647,6 +673,28 @@ mod tests {
         assert_eq!(c.circle_radius(), Some(4.0));
         let i = parse_style(r##"{"layers":[{"type":"fill","paint":{"fill-color":["interpolate",["linear"],["get","v"],0,"#000000",10,"#ffffff"]}}]}"##);
         assert_eq!(i.color_of(&props(json!({"v": 5}))), Some([128, 128, 128, 255]));
+    }
+
+    #[test]
+    fn streamed_layer_waits_for_all_rows() -> Result<(), String> {
+        for (loaded, ready) in [(0, false), (500, false), (500000, true)] {
+            let text = json!({"layers":[{"id":1,"name":"bench","type":"Point","features":500000,"streamed":true,"loaded":loaded}]}).to_string();
+            let layer = parse_state(&text).and_then(|s| s.layers.into_iter().next()).ok_or("missing layer")?;
+            assert_eq!(layer.drawn(), ready);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn color_dependencies() -> Result<(), String> {
+        let style = parse_style(r##"{"layers":[{"type":"fill","paint":{"fill-color":["case",["has","flag"],["get","shade"],"#ff0000"]}},{"type":"line","paint":{"line-color":"#000000"}}]}"##);
+        assert_eq!(style.color_fields(), std::collections::HashSet::from(["flag", "shade"]));
+        assert!(Style::default().color_fields().is_empty());
+        let mut layer = parse_state(LIST).and_then(|s| s.layers.into_iter().next()).ok_or("missing test layer")?;
+        let key = layer.data_key();
+        layer.extent = Some([10., 20., 30., 40.]);
+        assert_ne!(layer.data_key(), key);
+        Ok(())
     }
 
     #[test]

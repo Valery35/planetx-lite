@@ -145,6 +145,7 @@ pub enum News {
     /// Объекты и стиль слоя номер id. В коробке: слой велик рядом с другими
     /// вестями.
     Layer { id: i64, data: Box<LayerData>, style: Box<Style> },
+    Restyled { id: i64, style: Box<Style> },
     /// Просьба выполнена, текст - для строки сообщения.
     Done(String),
     /// Расчёт или слои глобуса легли в проект RustGIS: верхняя группа
@@ -269,6 +270,8 @@ trait Channel {
     fn features(&mut self, id: i64) -> Result<LayerData, String>;
     /// Нужно ли перечитать проект. У ретранслятора - всегда: событий нет.
     fn changed(&mut self) -> bool;
+    fn take_layer_event(&mut self) -> bool { false }
+    fn active_changed(&self) -> bool { false }
     /// Ждать до seconds секунд. false - поток остановлен.
     fn wait(&mut self, seconds: f64, stop: &AtomicBool) -> bool;
     /// Вести окну, накопленные каналом.
@@ -524,7 +527,7 @@ enum Signal {
     /// Ответ RustGIS на запрос с номером id.
     Reply { id: String, result: Result<serde_json::Value, String> },
     /// Карта, слои, выделение или проект изменились.
-    Event,
+    Event { layers: bool },
     /// Команда «globe» пришла снова.
     Raise,
     /// Команда глобусу: номер для ответа, id, параметры.
@@ -563,7 +566,7 @@ fn session_line(line: &str) -> (Option<Signal>, Option<serde_json::Value>) {
         };
     }
     if m.contains_key("event") {
-        return (Some(Signal::Event), None);
+        return (Some(Signal::Event { layers: m["event"] == "layers" }), None);
     }
     let id = match id {
         serde_json::Value::String(s) => s,
@@ -626,6 +629,9 @@ pub struct Pipe {
     next: u64,
     /// Было событие или проект ещё не читался.
     dirty: bool,
+    layer_event: bool,
+    active: Option<i64>,
+    active_changed: bool,
     /// Когда проект читался.
     read_at: Option<web_time::Instant>,
     news: Vec<News>,
@@ -639,13 +645,16 @@ impl Pipe {
         let (tx, signals) = channel();
         let writer = out.clone();
         std::thread::spawn(move || listen(input, &writer, &tx));
-        Pipe { out, signals, next: 1, dirty: true, read_at: None, news: Vec::new(), gone: false }
+        Pipe { out, signals, next: 1, dirty: true, layer_event: false, active: None, active_changed: false, read_at: None, news: Vec::new(), gone: false }
     }
 
     /// Сигнал не про ответ: событие, окно вперёд, конец сессии.
     fn note(&mut self, signal: Signal) {
         match signal {
-            Signal::Event => self.dirty = true,
+            Signal::Event { layers } => {
+                self.dirty = true;
+                self.layer_event |= layers;
+            }
             Signal::Raise => self.news.push(News::Raise),
             Signal::Command { id, name, params } => self.news.push(News::Command { id, name, params, at: web_time::Instant::now() }),
             Signal::Gone => self.gone = true,
@@ -693,6 +702,12 @@ fn answer_text(value: serde_json::Value) -> String {
 }
 
 impl Channel for Pipe {
+    fn active_changed(&self) -> bool { self.active_changed }
+
+    fn take_layer_event(&mut self) -> bool {
+        std::mem::take(&mut self.layer_event)
+    }
+
     fn command(&mut self, command: &str, params: serde_json::Value) -> Result<String, String> {
         self.call(command, params).map(answer_text)
     }
@@ -700,15 +715,22 @@ impl Channel for Pipe {
     /// `info.project` - та же команда, что отвечает `list_layers`.
     fn state(&mut self) -> Result<String, String> {
         self.read_at = Some(web_time::Instant::now());
-        self.call("info.project", serde_json::json!({"includeFields": false})).map(answer_text)
+        let project = self.call("info.project", serde_json::json!({"includeFields": false}))?;
+        let active = project["activeLayer"]["id"].as_i64();
+        self.active_changed = self.active != active;
+        self.active = active;
+        Ok(answer_text(project))
     }
 
     /// Родные координаты сохраняют форму прямых рёбер полярного слоя.
     fn features(&mut self, id: i64) -> Result<LayerData, String> {
-        if let Ok(native) = self.call("host.features", serde_json::json!({"layer": id, "crs": "layer"}))
-            && let Ok(mut layers) = data::layers::read_geojson_value(&native, "layer")
-            && let Some(layer) = layers.pop() {
-            return Ok(layer);
+        if let Ok(native) = self.call("host.features", serde_json::json!({"layer": id, "crs": "layer"})) {
+            match data::layers::read_geojson_value(&native, "layer") {
+                Ok(mut layers) => return layers.pop().ok_or_else(|| "no features".to_string()),
+                Err(e) if e == data::layers::LOCAL_METRES => return Err(e),
+                // Для проекций, неизвестных terrio, пересчёт выполняет RustGIS.
+                Err(_) => {}
+            }
         }
         let geojson = self.call("host.features", serde_json::json!({"layer": id}))?;
         first_layer(geojson.to_string().into_bytes())
@@ -1096,6 +1118,7 @@ fn nap(seconds: f64, stop: &AtomicBool) -> bool {
 /// Связь через канал s, пока он жив: просьбы окна, состояние проекта,
 /// объекты и стили слоёв. Ok - поток остановлен, Err - связь оборвалась.
 fn serve(s: &mut dyn Channel, asks: &Receiver<Ask>, stop: &AtomicBool, tell: &dyn Fn(News)) -> Result<(), String> {
+    let mut previous = None;
     let mut data_keys: HashMap<i64, String> = HashMap::new();
     let mut styles: HashMap<i64, (String, Style)> = HashMap::new();
     // Команды, переданные окну и ещё не принятые им.
@@ -1170,22 +1193,40 @@ fn serve(s: &mut dyn Channel, asks: &Receiver<Ask>, stop: &AtomicBool, tell: &dy
             return Err(e);
         }
         if s.changed() {
+            let layer_event = s.take_layer_event();
             let text = s.state()?;
             if let Some(state) = data::rustgis::parse_state(&text) {
                 let drawn: Vec<data::rustgis::Layer> = state.layers.iter().filter(|l| l.drawn()).cloned().collect();
-                data_keys.retain(|id, _| drawn.iter().any(|l| l.id == *id));
-                styles.retain(|id, _| drawn.iter().any(|l| l.id == *id));
+                // RustGIS 0.13 не называет изменённый слой. При прежних
+                // метаданных возможна правка внутри старого охвата.
+                let snapshot = (state.project.clone(), state.layers.clone(), state.tiles.clone());
+                let uncertain = layer_event && !s.active_changed() && previous.as_ref() == Some(&snapshot);
+                if previous.as_ref().is_some_and(|p| p.0 != state.project) {
+                    data_keys.clear();
+                    styles.clear();
+                }
+                previous = Some(snapshot);
+                let ids: std::collections::HashSet<_> = drawn.iter().map(|l| l.id).collect();
+                data_keys.retain(|id, _| ids.contains(id));
+                styles.retain(|id, _| ids.contains(id));
                 tell(News::State(state));
                 for layer in drawn {
                     let style_key = layer.style_key();
                     let style_new = styles.get(&layer.id).is_none_or(|(k, _)| *k != style_key);
-                    let data_new = data_keys.get(&layer.id).is_none_or(|k| *k != layer.data_key());
-                    if !style_new && !data_new {
+                    let key = layer.data_key();
+                    let data_new = data_keys.get(&layer.id) != Some(&key);
+                    if !style_new && !data_new && !uncertain {
                         continue;
                     }
-                    if style_new {
-                        let style = read_style(s, layer.id).unwrap_or_default();
-                        styles.insert(layer.id, (style_key, style));
+                    if style_new || uncertain {
+                        let current = read_style(s, layer.id);
+                        let changed = current.as_ref().is_ok_and(|new| styles.get(&layer.id).is_some_and(|(_, old)| old != new));
+                        let style = current.unwrap_or_else(|_| styles.get(&layer.id).map(|(_, old)| old.clone()).unwrap_or_default());
+                        styles.insert(layer.id, (style_key, style.clone()));
+                        if !data_new && (style_new || changed) {
+                            tell(News::Restyled { id: layer.id, style: Box::new(style) });
+                            continue;
+                        }
                     }
                     match s.features(layer.id) {
                         Ok(data) => {
@@ -1196,7 +1237,7 @@ fn serve(s: &mut dyn Channel, asks: &Receiver<Ask>, stop: &AtomicBool, tell: &dy
                     }
                     // Слой, который не прочёлся, второй раз не просится,
                     // пока не изменится.
-                    data_keys.insert(layer.id, layer.data_key());
+                    data_keys.insert(layer.id, key);
                 }
             }
         }
@@ -1354,6 +1395,7 @@ impl RowKind {
 /// как список «Проект QGIS» модуля.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
+    pub partial: bool,
     pub key: RowKey,
     pub name: String,
     pub kind: RowKind,
@@ -1558,9 +1600,10 @@ impl Bridge {
                 },
                 extent: l.extent,
                 on_map: l.visible,
+                partial: l.partial,
                 style: l.style_key(),
             })
-            .chain(state.tiles.iter().map(|t| Row { key: RowKey::Tiles(t.id.clone()), name: t.name.clone(), kind: RowKind::Tiles, extent: None, on_map: t.visible, style: t.url.clone() }))
+            .chain(state.tiles.iter().map(|t| Row { partial: false, key: RowKey::Tiles(t.id.clone()), name: t.name.clone(), kind: RowKind::Tiles, extent: None, on_map: t.visible, style: t.url.clone() }))
             .collect();
         self.tiles = state.tiles.iter().map(|t| (t.id.clone(), t.clone())).collect();
         let other = self.project != state.project;
@@ -1605,25 +1648,40 @@ pub fn kept_label(before: Option<Option<usize>>, chosen: Option<Option<usize>>, 
 }
 
 pub fn paint(data: &LayerData, style: &Style, n: usize) -> (Vec<[u8; 3]>, crate::datalayers::Style, Option<usize>) {
-    let mut colors = Vec::with_capacity(data.items.len());
+    let mut colors = Vec::new();
     let mut first = None;
-    for item in &data.items {
-        let props: serde_json::Map<String, serde_json::Value> = data
-            .fields
-            .iter()
-            .zip(&item.values)
-            .enumerate()
-            .map(|(i, (f, v))| {
-                let value = match (data.numeric.get(i).copied().unwrap_or(false), v.trim().parse::<f64>()) {
-                    (true, Ok(x)) => serde_json::json!(x),
-                    _ => serde_json::Value::String(v.clone()),
+    let fields = style.color_fields();
+    if !fields.is_empty() {
+        colors.reserve(data.items.len());
+        let columns: Vec<_> = data.fields.iter().enumerate()
+            .filter(|(_, key)| fields.contains(key.as_str())).collect();
+        let mut props = serde_json::Map::new();
+        for item in &data.items {
+            for &(i, key) in &columns {
+                let Some(v) = item.values.get(i) else {
+                    props.remove(key);
+                    continue;
                 };
-                (f.clone(), value)
-            })
-            .collect();
-        let c = style.color_of(&props);
-        first = first.or(c);
-        colors.push(c.map_or([0, 0, 0], |[r, g, b, _]| [r, g, b]));
+                let value = if data.numeric.get(i) == Some(&true) && let Ok(x) = v.trim().parse::<f64>() {
+                    serde_json::json!(x)
+                } else {
+                    serde_json::Value::String(v.clone())
+                };
+                if let Some(slot) = props.get_mut(key) {
+                    *slot = value;
+                } else {
+                    props.insert(key.clone(), value);
+                }
+            }
+            let c = style.color_of(&props);
+            first = first.or(c);
+            colors.push(c.map_or([0, 0, 0], |[r, g, b, _]| [r, g, b]));
+        }
+    } else if !data.items.is_empty() {
+        first = style.color_of(&serde_json::Map::new());
+        if let Some([r, g, b, _]) = first {
+            colors.resize(data.items.len(), [r, g, b]);
+        }
     }
     let mut out = crate::datalayers::Style::new(n);
     if let Some([r, g, b, a]) = first {
@@ -1769,7 +1827,7 @@ mod tests {
         let (signal, answer) = session_line(r#"{"command":{"abi":1,"kind":"command","id":"fly","params":{"tilt":60}},"id":9}"#);
         assert_eq!(signal, Some(Signal::Command { id: serde_json::json!(9), name: "fly".into(), params: serde_json::json!({"tilt": 60}) }));
         assert_eq!(answer, None);
-        assert_eq!(session_line(r#"{"event":"layers"}"#), (Some(Signal::Event), None));
+        assert_eq!(session_line(r#"{"event":"layers"}"#), (Some(Signal::Event { layers: true }), None));
         assert_eq!(session_line(r#"{"ok":{"a":1},"id":"px3"}"#), (Some(Signal::Reply { id: "px3".into(), result: Ok(serde_json::json!({"a": 1})) }), None));
         assert_eq!(session_line(r#"{"error":"no edit","id":"px4"}"#), (Some(Signal::Reply { id: "px4".into(), result: Err("no edit".into()) }), None));
         // Ответ без номера - не наш, строки библиотек - не протокол.
@@ -1866,11 +1924,17 @@ mod tests {
         let worker = std::thread::spawn(move || serve_session(Pipe::start(input, output), &asks, &news_tx, &flag, &|| {}));
         let wait = Duration::from_secs(10);
         // Имитация RustGIS отвечает, пока не придёт весть what.
+        let restyled = std::cell::Cell::new(false);
+        let reads = std::cell::Cell::new(0);
         let answer_until = |to: Option<&Sender<String>>, what: &dyn Fn(&News) -> bool| -> (usize, bool) {
             let mut states = 0;
             loop {
                 while let Ok(line) = from_program.recv_timeout(Duration::from_millis(20)) {
-                    if let (Some(reply), Some(to)) = (fake_rustgis(&line), to) {
+                    if let (Some(mut reply), Some(to)) = (fake_rustgis(&line), to) {
+                        if line.contains("host.features") { reads.set(reads.get() + 1); }
+                        if restyled.get() && line.contains("info.project") {
+                            reply["ok"]["layers"][0]["renderer"] = serde_json::json!("Graduated Colors");
+                        }
                         let _ = to.send(format!("{reply}\n"));
                     }
                 }
@@ -1892,8 +1956,14 @@ mod tests {
         assert!(started.elapsed() < wait);
         // Событие - проект перечитывается.
         let _ = to_program.send("{\"event\":\"layers\"}\n".into());
-        let (states, got) = answer_until(Some(&to_program), &|n| matches!(n, News::State(_)));
+        let (states, got) = answer_until(Some(&to_program), &|n| matches!(n, News::Layer { id: 1, .. }));
         assert!(got && states == 1);
+        assert_eq!(reads.get(), 2);
+        restyled.set(true);
+        let _ = to_program.send("{\"event\":\"layers\"}\n".into());
+        let (_, got) = answer_until(Some(&to_program), &|n| matches!(n, News::Restyled { id: 1, .. } | News::Layer { .. }));
+        assert!(got);
+        assert_eq!(reads.get(), 2);
         // Просьба окна - запрос RustGIS со своим номером.
         asks_tx.send(Ask::Visibility { layer: 1, visible: false }).unwrap_or_default();
         let call = from_program.recv_timeout(wait).unwrap_or_default();
@@ -2264,6 +2334,8 @@ mod tests {
         assert_eq!(st.fill, 0.5);
         assert_eq!(label, Some(0));
         // Без стиля - цвет по кругу, своих цветов нет.
+        let plain = data::rustgis::parse_style(r##"{"layers":[{"type":"fill","paint":{"fill-color":"#336699"}}]}"##);
+        assert_eq!(paint(&data, &plain, 1).0, [[51,102,153]; 2]);
         let (colors, _, label) = paint(&data, &Style::default(), 1);
         assert!(colors.is_empty());
         assert_eq!(label, None);

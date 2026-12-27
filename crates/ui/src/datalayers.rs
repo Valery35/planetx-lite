@@ -316,7 +316,11 @@ pub fn places_layers(folder: &scene::kml::Folder, names: [&str; 3]) -> Vec<Layer
                     values.extend([crate::tool::solid::metadata(p).to_string(), p.height.to_string()]);
                 }
                 values.extend(extra.iter().map(|key| p.data.iter().flatten().find(|(k,_)|k.eq_ignore_ascii_case(key)).map(|(_,v)|v.clone()).unwrap_or_default()));
-                data::layers::Item { shape, parts, heights: Vec::new(), values }
+                // Высота модели над землёй остаётся атрибутом, а не отметкой Z.
+                let heights = p.alts.as_ref()
+                    .filter(|z| p.mode == "absolute" && z.len() == parts[0].len())
+                    .cloned().into_iter().collect();
+                data::layers::Item { shape, parts, heights, values }
             })
             .collect();
         if !items.is_empty() {
@@ -1536,6 +1540,15 @@ impl DataLayers {
             self.list.insert(at, layer);
         }
         self.changed();
+    }
+
+    pub fn restyle_live(&mut self, live: i64, colors: Vec<[u8; 3]>, style: Style, label: Option<usize>) {
+        if let Some(layer) = self.list.iter_mut().find(|l| l.live == Some(live)) {
+            layer.colors = colors;
+            layer.style = Style { opacity: layer.style.opacity, ..style };
+            layer.label = label;
+            self.changed();
+        }
     }
 
     /// Поле подписей живого слоя RustGIS номер live: Some(None) - без

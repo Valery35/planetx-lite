@@ -123,6 +123,13 @@ impl LiteApp {
                         }
                     }
                 }
+                News::Restyled { id, style } => {
+                    let Some(layer) = self.data_layers.live_layer(id) else { continue };
+                    let (colors, look, label) = crate::rustgislink::paint(&layer.data, &style, self.data_layers.list.len());
+                    let before = self.rustgis.as_mut().and_then(|s| s.labels.insert(id, label));
+                    let label = crate::rustgislink::kept_label(before, self.data_layers.live_label(id), label);
+                    self.data_layers.restyle_live(id, colors, look, label);
+                }
                 News::Layer { id, data, style } => {
                     let name = self.rustgis.as_ref().map_or_else(|| format!("RustGIS {id}"), |s| s.name(id));
                     let n = self.data_layers.list.len();
@@ -571,14 +578,16 @@ impl LiteApp {
                 };
                 let shown = if picture { Some(pictures_on.contains(&row.key)) } else { id.and_then(|id| self.data_layers.live_shown(id)) };
                 let usable = shown.is_some() && row.kind != crate::rustgislink::RowKind::Table;
-                let tip = if row.kind == crate::rustgislink::RowKind::Table {
+                let tip = if row.partial {
+                    tr(lang, "RustGIS is reading this layer in parts. Choose Load All Features in RustGIS to show it on the globe.")
+                } else if row.kind == crate::rustgislink::RowKind::Table {
                     tr(lang, "A table without geometry does not go to the globe.")
                 } else if cutting.contains(&row.key) && pictures_on.contains(&row.key) {
                     tr(lang, "RustGIS is cutting the raster into tiles in its look.")
                 } else if picture {
                     tr(lang, crate::maps::RUSTGIS_TIP)
                 } else if shown.is_some() {
-                    tr(lang, "A layer of the open RustGIS project in its RustGIS colours. The check shows it on the globe, a double click flies to it, the «⋯» menu sets its opacity, labels and extrusion.")
+                    tr(lang, "A layer of the open RustGIS project in its RustGIS colours. GeoJSON carries Z without vertical conversion. RustGIS does not send M through this interface. The check shows it on the globe, a double click flies to it, the «⋯» menu sets its opacity, labels and extrusion.")
                 } else {
                     tr(lang, "The features of the layer are being read from RustGIS.")
                 };

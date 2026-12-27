@@ -545,3 +545,13 @@ fn design_changes_visibility() -> Result<(), &'static str> {
     assert!(radio(Some(&tops))?.share()<radio(None)?.share());
     Ok(())
 }
+
+#[cfg(test)]
+#[test]
+fn proposed_height_adds_obstacles_without_demolishing_existing_ones() {
+    let mut grid = RadioRoofs::new(0., 0., 200.);
+    for (z, expected) in [(15., 15.), (9., 15.), (20., 20.)] {
+        grid.triangle([(-0.001, -0.001, z), (-0.001, 0.001, z), (0.001, 0., z)]);
+        assert!((grid.heights(&[(0., 0.)])[0] - expected).abs() < 1e-5);
+    }
+}

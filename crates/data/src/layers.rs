@@ -34,6 +34,9 @@ pub const SIDECARS: [&str; 9] = ["dbf", "shx", "prj", "cpg", "qpj", "mid", "dat"
 /// Главные файлы, которым нужны соседние.
 pub const WITH_SIDECARS: [&str; 3] = ["shp", "mif", "tab"];
 
+/// Инженерный чертёж без привязки к Земле.
+pub const LOCAL_METRES: &str = "ENGINEERING: локальные метры. Привяжите чертёж к Земле в RustGIS перед показом на глобусе.";
+
 /// Ошибка слоя без системы координат с координатами не в градусах.
 pub const NO_CRS: &str = "The layer has no coordinate system, and its coordinates are not degrees";
 
@@ -240,7 +243,15 @@ pub type Polygon = (Ring, Vec<Ring>);
 /// внутри нечётного количества других - дыра того из объемлющих, что
 /// вложен глубже всех.
 pub fn polygons(parts: &[Ring]) -> Vec<Polygon> {
-    let rings: Vec<&Ring> = parts.iter().filter(|p| p.len() > 2).collect();
+    polygon_indices(parts).into_iter().map(|(outer, holes)| {
+        (parts[outer].clone(), holes.into_iter().map(|i| parts[i].clone()).collect())
+    }).collect()
+}
+
+// Номера исходных частей связывают каждое кольцо с его собственными Z.
+fn polygon_indices(parts: &[Ring]) -> Vec<(usize, Vec<usize>)> {
+    let ids: Vec<_> = (0..parts.len()).filter(|&i| parts[i].len() > 2).collect();
+    let rings: Vec<_> = ids.iter().map(|&i| &parts[i]).collect();
     // Кольцо j - без скачка через шов 180° у долготы точки: кольца
     // у Чукотки в полярной проекции после пересчёта в градусы
     // прыгают с +179 на -179.
@@ -260,14 +271,14 @@ pub fn polygons(parts: &[Ring]) -> Vec<Polygon> {
         crate::site::inside(&[(lat, lon + shift)], &continuous[j])[0]
     };
     let depth: Vec<usize> = (0..rings.len()).map(|i| (0..rings.len()).filter(|&j| within(i, j)).count()).collect();
-    let mut out: Vec<(usize, Ring, Vec<Ring>)> = (0..rings.len()).filter(|&i| depth[i].is_multiple_of(2)).map(|i| (i, rings[i].clone(), Vec::new())).collect();
+    let mut out: Vec<(usize, Vec<usize>)> = (0..rings.len()).filter(|&i| depth[i].is_multiple_of(2)).map(|i| (i, Vec::new())).collect();
     for i in (0..rings.len()).filter(|&i| !depth[i].is_multiple_of(2)) {
-        let owner = out.iter_mut().filter(|(o, _, _)| within(i, *o)).max_by_key(|(o, _, _)| depth[*o]);
-        if let Some((_, _, holes)) = owner {
-            holes.push(rings[i].clone());
+        let owner = out.iter_mut().filter(|(o, _)| within(i, *o)).max_by_key(|(o, _)| depth[*o]);
+        if let Some((_, holes)) = owner {
+            holes.push(ids[i]);
         }
     }
-    out.into_iter().map(|(_, outer, holes)| (outer, holes)).collect()
+    out.into_iter().map(|(outer, holes)| (ids[outer], holes)).collect()
 }
 
 /// Точки части в GeoJSON: [долгота, широта] или с отметкой Z, если
@@ -312,11 +323,12 @@ fn geometry(item: &Item) -> Option<serde_json::Value> {
             }
         }
         Shape::Polygon => {
-            // Отметки Z у многоугольника не пишутся: кольца после разбора
-            // на внешние и дыры теряют номера частей.
-            let shapes: Vec<serde_json::Value> = polygons(&item.parts)
-                .iter()
-                .map(|(outer, holes)| serde_json::Value::Array(std::iter::once(outer).chain(holes).map(|r| coords(r, None, true)).collect()))
+            let shapes: Vec<_> = polygon_indices(&item.parts)
+                .into_iter()
+                .map(|(outer, holes)| serde_json::Value::Array(
+                    std::iter::once(outer).chain(holes)
+                        .map(|i| coords(&item.parts[i], height(i), true)).collect()
+                ))
                 .collect();
             match shapes.as_slice() {
                 [] => return None,
@@ -490,7 +502,20 @@ pub fn read_geojson(text: &str, name: &str) -> Result<Vec<LayerData>, String> {
 
 /// Decode a host response without serializing and parsing its coordinates again.
 pub fn read_geojson_value(root: &serde_json::Value, name: &str) -> Result<Vec<LayerData>, String> {
-    let epsg = root.pointer("/crs/properties/name").and_then(|v| v.as_str()).and_then(|s| s.strip_prefix("EPSG:")).and_then(|s| s.parse::<u32>().ok()).unwrap_or(4326);
+    let epsg = match root.get("crs").filter(|c| !c.is_null()) {
+        None => 4326,
+        Some(crs) => {
+            let name = crs.pointer("/properties/name").and_then(|v| v.as_str())
+                .or_else(|| crs.as_str()).ok_or(NO_CRS)?.to_ascii_uppercase();
+            match name.as_str() {
+                "ENGINEERING" => return Err(LOCAL_METRES.into()),
+                "CRS84" | "OGC:CRS84" | "URN:OGC:DEF:CRS:OGC:1.3:CRS84" => 4326,
+                _ => name.strip_prefix("EPSG:").or_else(|| name.strip_prefix("URN:OGC:DEF:CRS:EPSG::"))
+                    .and_then(|s| s.parse::<u32>().ok()).filter(|&id| id > 0)
+                    .ok_or("Unsupported coordinate system. Reproject the layer to EPSG:4326.")?,
+            }
+        }
+    };
     let source = terrio_crs::SpatialRef::from_epsg(epsg).map_err(|e| e.to_string())?;
     let transform = if epsg == 4326 { None } else {
         Some(terrio_crs::Transformer::new(&source, &terrio_crs::SpatialRef::from_epsg(4326).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?)
@@ -550,6 +575,11 @@ pub fn read_geojson_value(root: &serde_json::Value, name: &str) -> Result<Vec<La
         for (lon, _, _) in raw.iter_mut().flatten() {
             if (lon.abs() - 180.0).abs() <= 1e-9 {
                 *lon = 180.0_f64.copysign(*lon);
+            }
+        }
+        for part in &raw {
+            if part.iter().any(|p| p.2.is_some()) && part.iter().any(|p| p.2.is_none()) {
+                return Err("Incomplete vertex heights in GeoJSON".into());
             }
         }
         let heights = raw.iter().map(|part| part.iter().map(|p| p.2).collect::<Option<Vec<f64>>>().unwrap_or_default()).collect();
@@ -635,4 +665,37 @@ fn editor_package() -> Result<(), String> {
     assert_eq!(restored.items[0].parts.len(),2);
     assert!(restored.items[0].values.iter().any(|v|v=="flat|3|90|3"));
     Ok(())
+}
+
+#[cfg(test)]
+mod rustgis_013 {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn engineering_is_not_wgs84() {
+        let mut pt = json!({"type":"Point","coordinates":[20,30]});
+        assert!(read_geojson_value(&pt, "degrees").is_ok());
+        pt["crs"] = json!({"type":"name","properties":{"name":"ENGINEERING"}});
+        assert_eq!(read_geojson_value(&pt, "local").err().as_deref(), Some(LOCAL_METRES));
+        pt["crs"]["properties"]["name"] = json!("unregistered");
+        assert!(read_geojson_value(&pt, "unknown").is_err());
+    }
+
+    #[test]
+    fn wrangel_z_and_hole() -> Result<(), String> {
+        let outer = json!([[176,70,0],[-176,70,105],[-176,73,109],[176,73,100],[176,70,0]]);
+        let hole = json!([[179,71,3],[179,72,4],[-179,72,5],[-179,71,6],[179,71,3]]);
+        let mut part = read_geojson_value(&json!({"type":"Polygon","coordinates":[outer,hole]}), "island")?;
+        let layer = &mut part[0];
+        let item = &mut layer.items[0];
+        item.parts.swap(0,1);
+        item.heights.swap(0,1);
+        let back = read_geojson(&to_geojson(layer), "copy")?;
+        let item = &back[0].items[0];
+        assert_eq!(item.heights, [vec![0.,105.,109.,100.],vec![3.,4.,5.,6.]]);
+        assert_eq!(item.parts[0][1], (70.,-176.));
+        assert_eq!(polygons(&item.parts)[0].1.len(), 1);
+        Ok(())
+    }
 }
