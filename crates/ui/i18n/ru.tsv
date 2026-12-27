@@ -2899,7 +2899,7 @@ Check command and dimensions	Проверьте команду и размеры
 Circle 50 · Cube 20 · Mast 30 0.5	Круг 50 · Куб 20 · Мачта 30 0,5
 House 40×15×9 · Sector 100 90 60	Дом 40×15×9 · Сектор 100 90 60
 Snap to places and layers, m	Привязка к меткам и слоям, м
-Vertices, intersections and edges. 0 disables snapping.	Вершины, пересечения и рёбра. 0 — выключить.
+Vertices, intersections and edges. 0 disables snapping.	Вершины, пересечения и рёбра. При нуле привязка отключена.
 After construction (design objects)	После строительства (проектные объекты)
 Before construction	До строительства
 After construction	После строительства
