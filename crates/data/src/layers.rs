@@ -365,6 +365,23 @@ pub fn to_geojson(layer: &LayerData) -> String {
     serde_json::json!({ "type": "FeatureCollection", "name": layer.name, "features": features }).to_string()
 }
 
+/// Метки разных типов в одном GeoPackage. Все координаты в WGS84.
+#[cfg(feature = "import")]
+pub fn to_gpkg(layers: &[LayerData]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    for layer in layers.iter().filter(|l| !l.items.is_empty()) {
+        let dataset = terrio::memory::open_vector_bytes(
+            to_geojson(layer).into_bytes(), "marks.geojson", &Default::default()
+        ).map_err(|e|e.to_string())?;
+        for mut part in dataset.layers {
+            part.name = layer.name.clone();
+            out.push(part);
+        }
+    }
+    terrio::memory::write_vector_bytes(&out, "marks.gpkg", &Default::default())
+        .map_err(|e|e.to_string())
+}
+
 /// Слои из байтов файла без terrio: только GeoJSON.
 #[cfg(not(feature = "import"))]
 pub fn read(bytes: Vec<u8>, name: &str) -> Result<Vec<LayerData>, String> {
@@ -591,4 +608,31 @@ pub fn read(bytes: Vec<u8>, name: &str) -> Result<Vec<LayerData>, String> {
         out.push(LayerData { name: layer.name.clone(), epsg, fields: layer.schema.fields().iter().map(|d| d.name.clone()).collect(), numeric, items });
     }
     Ok(out)
+}
+
+#[cfg(all(test,feature="import"))]
+#[test]
+fn editor_package() -> Result<(), String> {
+    let mut layer = LayerData {
+        name: "polygons".into(), epsg: Some(4326),
+        fields: vec!["px_model".into(), "px_height".into()],
+        numeric: vec![false, true],
+        items: vec![Item {
+            shape: Shape::Polygon,
+            parts: vec![vec![(58.,56.),(58.,56.1),(58.1,56.1),(58.1,56.)],
+                        vec![(58.01,56.01),(58.02,56.01),(58.02,56.02)]],
+            heights: Vec::new(), values: vec!["flat|3|90|3".into(),"9".into()]
+        }]
+    };
+    let poly = layer.clone();
+    layer.name = "points".into();
+    layer.items[0].shape=Shape::Point;
+    layer.items[0].parts=vec![vec![(58.,56.)]];
+    let bytes = to_gpkg(&[poly, layer])?;
+    let result=read(bytes, "marks.gpkg")?;
+    assert_eq!(result.len(),2);
+    let restored=result.iter().find(|l|l.name=="polygons").ok_or("no polygon layer")?;
+    assert_eq!(restored.items[0].parts.len(),2);
+    assert!(restored.items[0].values.iter().any(|v|v=="flat|3|90|3"));
+    Ok(())
 }

@@ -25,6 +25,7 @@ pub enum Choice {
     Clear,
     Properties(Vec<usize>),
     AddPlacemark,
+    CopyBuilding,
     Measure,
     FlyHere,
     Spin,
@@ -226,6 +227,7 @@ impl GlobeMenu {
                         ui.separator();
                         if self.drawing.is_none() {
                             pick(ui, tr(lang, "Add placemark"), Choice::AddPlacemark);
+                            pick(ui,tr(lang,"Edit a building copy"),Choice::CopyBuilding);
                             pick(ui, tr(lang, "Measure distance"), Choice::Measure);
                             ui.separator();
                         }

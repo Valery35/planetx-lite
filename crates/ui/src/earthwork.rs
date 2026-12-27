@@ -91,6 +91,9 @@ pub struct Earthwork {
     level: f64,
     job: Option<GridHeights>,
     job_ring: Vec<(f64, f64)>,
+    pub(crate) designs: Vec<scene::features::Shape>,
+    ignore_design: bool,
+    planned_level: Option<f64>,
     state: Option<State>,
     /// Момент смены отметки: раскраска ждёт паузу.
     moved: Option<f64>,
@@ -182,7 +185,29 @@ impl Earthwork {
                 let Some(job) = self.job.take() else {
                     return wanted;
                 };
-                data::site::mask_grid(&mut z, &job.grid, &std::mem::take(&mut self.job_ring), radius);
+                let ring=std::mem::take(&mut self.job_ring);
+                data::site::mask_grid(&mut z, &job.grid, &ring, radius);
+                self.planned_level=None;
+                if !self.ignore_design && let Some(s)=self.designs.iter().find(|s|s.points==ring)
+                    && let Some(&(lat,lon))=ring.first()
+                    && let Some(h)=heights(&[(lat,lon)]).first().copied().filter(|h|h.is_finite())
+                {
+                    let (lats,lons)=data::hydro::nodes(&job.grid,radius,1);
+                    let points:Vec<_>=lats.into_iter().zip(lons).collect();
+                    for hole in s.holes.iter().flatten(){
+                        for (v,inside) in z.iter_mut().zip(data::site::inside(&points,hole)){
+                            if inside{*v=f64::NAN;}
+                        }
+                    }
+                    if let Some((grade,az))=crate::tool::solid::grade(&s.model){
+                        let (sin,cos)=az.to_radians().sin_cos();
+                        for (v,(y,x)) in z.iter_mut().zip(points){
+                            let east=((x-lon+180.).rem_euclid(360.)-180.)*lat.to_radians().cos();
+                            *v-=grade/100.*111320.*(east*sin+(y-lat)*cos);
+                        }
+                    }
+                    self.planned_level=Some(h+s.height);
+                }
                 self.built(lang, job.grid, z, job.partial, boxes);
             }
         }
@@ -195,7 +220,7 @@ impl Earthwork {
             self.status = tr(lang, "There are no heights in the area.").to_string();
             return;
         };
-        self.level = (level * 100.0).round() / 100.0;
+        self.level = (self.planned_level.unwrap_or(level) * 100.0).round() / 100.0;
         let work = Arc::new(volumes::earthwork(&z, &grid, self.level));
         self.state = Some(State { grid, z, partial, work, out: volumes::Summary::default(), share: 0.0 });
         self.apply(lang, boxes);
@@ -251,7 +276,14 @@ impl Earthwork {
                     site.row(ui, lang);
                     ui.end_row();
                 }
-                ui.label(tr(lang, "Pad elevation"));
+                if !self.designs.is_empty() {
+                    ui.label(tr(lang,"Use site design elevation"));
+                    let mut enabled = !self.ignore_design;
+                    ui.checkbox(&mut enabled,"");
+                    self.ignore_design = !enabled;
+                    ui.end_row();
+                }
+                ui.label(if self.planned_level.is_some(){tr(lang,"Elevation at the first vertex")}else{tr(lang, "Pad elevation")});
                 ui.add(egui::DragValue::new(&mut self.level).range(-500.0..=9000.0).speed(0.1).fixed_decimals(2).suffix(tr(lang, " m")))
                     .on_hover_text(tr(lang, "Elevation of the level pad above sea level. Everything above it is cut, everything below is fill. A new elevation is calculated at once, without loading heights."));
                 ui.end_row();

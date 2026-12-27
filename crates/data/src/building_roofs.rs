@@ -85,8 +85,22 @@ impl Roof {
     }
 
     pub(super) fn surface(self, ring: &[P], scale: f64, wall: f64) -> Option<(f64, Vec<Triangle>)> {
+        if area(ring).abs() * scale * scale > 2000.0 {
+            return None;
+        }
+        self.profile(ring, scale, wall)
+    }
+
+    /// Явный выбор автора проекта. Ограничение площади только для тайлов.
+    pub fn designed(ring: &[P], name: &str, az: f64, rise: f64) -> Option<Vec<Triangle>> {
+        let attrs = HashMap::from([("roof_shape".into(), Value::Str(name.into()))]);
+        let roof = Self { direction: Some(az - 90.), height: Some(rise), ..Self::from_attrs(&attrs) };
+        roof.profile(ring, 1., rise).map(|(_, triangles)| triangles)
+    }
+
+    fn profile(self, ring: &[P], scale: f64, wall: f64) -> Option<(f64, Vec<Triangle>)> {
         use Shape::*;
-        if self.shape == Flat || ring.len() < 3 || ring.len() > 256 || scale <= 0.0 || area(ring).abs() * scale * scale > 2000.0 {
+        if self.shape == Flat || ring.len() < 3 || ring.len() > 256 || scale <= 0.0 {
             return None;
         }
         let radial_shape = matches!(self.shape, Dome | Onion | Cone);

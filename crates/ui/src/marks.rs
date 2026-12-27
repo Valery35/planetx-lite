@@ -135,6 +135,7 @@ pub fn shape_of(place: &Place) -> Shape {
     s.label_scale = place.label_scale;
     s.icon_heading = place.icon_heading;
     s.highlight = place.highlight.clone();
+    s.model = crate::tool::solid::metadata(place).to_owned();
     s
 }
 
@@ -184,6 +185,7 @@ pub fn mesh(shape: &Shape, heights: &HeightStore) -> Option<FeatureMesh> {
         let points: Vec<(f64, f64)> = lats.iter().copied().zip(lons.iter().copied()).collect();
         heights.heights_at(&points, true)
     };
+    let geo = crate::tool::solid::geometry(shape, geo, &heights_at);
     let xyz = features::vertices(&geo, shape.height, Some(&heights_at), features::altitude_mode(shape), None, 1.0);
     let (center, offsets) = features::centered(&xyz);
     Some(FeatureMesh { side: render::Side::Both,
@@ -193,7 +195,7 @@ pub fn mesh(shape: &Shape, heights: &HeightStore) -> Option<FeatureMesh> {
         fill: geo.triangles,
         walls: geo.wall,
         line_color: shape.color,
-        fill_color: shape.fill,
+        fill_color: shape.fill.or_else(|| (!shape.model.is_empty()).then_some(shape.color)),
         width: shape.width as f32,
     })
 }
@@ -422,6 +424,8 @@ pub enum Action {
     /// Метки папки по пути, пустой путь - все «Мои метки», - тремя
     /// слоями «Моих слоёв»: точки, линии, многоугольники.
     ToLayers(Vec<usize>),
+    #[cfg(feature = "import")]
+    SaveGpkg(Vec<usize>),
     /// Очистить «Мои метки».
     Clear,
     /// Открыть файл в «Мои метки».
@@ -478,6 +482,7 @@ pub enum Action {
     /// Общее меню нескольких строк: копировать, показать или скрыть,
     /// удалить.
     CopyMany(Vec<Vec<usize>>),
+    GroupMany(Vec<Vec<usize>>),
     ShowMany(Vec<Vec<usize>>, bool),
     RemoveMany(Vec<Vec<usize>>),
 }
@@ -557,6 +562,7 @@ fn row_menu(response: &eframe::egui::Response, lang: crate::i18n::Lang, path: &[
         let p = || path.to_vec();
         if many.len() > 1 {
             item(ui, tr(lang, "Copy"), Action::CopyMany(many.to_vec()), actions);
+            item(ui,tr(lang,"Group selected"),Action::GroupMany(many.to_vec()),actions);
             item(ui, tr(lang, "Show selected"), Action::ShowMany(many.to_vec(), true), actions);
             item(ui, tr(lang, "Hide selected"), Action::ShowMany(many.to_vec(), false), actions);
             item(ui, &trf(lang, "Delete selected ({count})", &[("count", &many.len().to_string())]), Action::RemoveMany(many.to_vec()), actions);
@@ -589,6 +595,8 @@ fn row_menu(response: &eframe::egui::Response, lang: crate::i18n::Lang, path: &[
             item(ui, tr(lang, "Open KML or KMZ…"), Action::Open, actions);
             item(ui, tr(lang, "Save as KML…"), Action::SaveKml(p()), actions);
             item(ui, tr(lang, crate::edition::to_layers("Placemarks to My layers")), Action::ToLayers(p()), actions);
+            #[cfg(feature = "import")]
+            item(ui, tr(lang, "Save as GeoPackage…"), Action::SaveGpkg(p()), actions);
             ui.separator();
             item(ui, tr(lang, "Snapshot folder view"), Action::ViewSnapshot(p()), actions);
             item(ui, tr(lang, "Sort A-Z"), Action::Sort(p()), actions);
@@ -869,6 +877,8 @@ pub fn root_ui(
                 item(ui, tr(lang, "Open KML or KMZ…"), Action::Open, actions);
                 item(ui, tr(lang, "Save as KML…"), Action::SaveKml(Vec::new()), actions);
                 item(ui, tr(lang, crate::edition::to_layers("Placemarks to My layers")), Action::ToLayers(Vec::new()), actions);
+                #[cfg(feature = "import")]
+                item(ui, tr(lang, "Save as GeoPackage…"), Action::SaveGpkg(Vec::new()), actions);
                 item(ui, tr(lang, "Copy"), Action::Copy(Vec::new()), actions);
                 item(ui, tr(lang, "Paste"), Action::Paste(Vec::new()), actions);
                 ui.separator();
@@ -976,7 +986,7 @@ pub struct Marks {
     /// Окно шкалы времени, None - шкала закрыта.
     window: Option<(f64, f64)>,
     /// Метки кадра: видимые и в окне шкалы.
-    shapes: Vec<Shape>,
+    pub(crate) shapes: Vec<Shape>,
     /// Видимые по флажкам наложения-картинки с временем.
     timed_overlays: Vec<(kml::Overlay, Option<Time>)>,
     /// Папка каждого наложения, карты одной папки сменяют друг друга.

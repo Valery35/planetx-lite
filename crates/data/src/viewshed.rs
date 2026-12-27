@@ -242,6 +242,11 @@ pub fn compute(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, p
 
 /// Пересечение прямой с пологом отмечаем отдельно от рельефа.
 pub fn optical(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, params: &Params, canopy: Option<(Heights, f64)>) -> Option<Viewshed> {
+    optical_with_roofs(lat, lon, radius_m, cell, heights, params, canopy, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn optical_with_roofs(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, params: &Params, canopy: Option<(Heights, f64)>, roofs: Option<&RadioRoofs>) -> Option<Viewshed> {
     let radius = params.radius;
     if !(radius_m.is_finite() && radius_m > 0.0 && radius.is_finite() && radius > 0.0) {
         return None;
@@ -265,6 +270,8 @@ pub fn optical(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, p
         if !h.is_finite() { return None; }
         h > low && params.observer >= low && params.observer <= h
     } else {false};
+    let obstacles = roofs.map(|r| r.heights(&points));
+    let buried = roofs.is_some_and(|r| r.heights(&[(lat,lon)])[0] > params.observer);
     let mut visible = Vec::with_capacity(points.len());
     for ray in ground.chunks(steps) {
         // Наибольший угол на рельеф перед точкой, у первой точки впереди
@@ -273,7 +280,8 @@ pub fn optical(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, p
         let mut intervals = Vec::new();
         for (h, d) in ray.iter().zip(&dist) {
             let drop = d * d / bent;
-            let slope_ground = (h - drop - eye) / d;
+            let top = obstacles.as_ref().map_or(0., |r|r[visible.len()]);
+            let slope_ground = (h + top - drop - eye) / d;
             let slope_target = (h + params.target - drop - eye) / d;
             if let (Some(mask), Some(t)) = (&mut crowns, &trees) {
                 let height = t[visible.len()];
@@ -282,7 +290,7 @@ pub fn optical(lat: f64, lon: f64, radius_m: f64, cell: f64, heights: Heights, p
                 }
                 mask.push(slope_target >= before && (source || intervals.iter().any(|&(a,b)| a<=slope_target && slope_target<=b)));
             }
-            visible.push(slope_target >= before);
+            visible.push(!buried && params.target >= top && slope_target >= before);
             before = before.max(slope_ground);
         }
     }
@@ -316,6 +324,45 @@ impl RadioRoofs {
         let dx = dy / lat.to_radians().cos().max(1e-6);
         Self { lat0: lat - dy * side as f64 / 2.0, lon0: lon - dx * side as f64 / 2.0,
                dy, dx, side, values: vec![0.0; side * side] }
+    }
+
+    /// Растеризация проектного ската по высотам его трёх вершин.
+    pub fn triangle(&mut self, points: [(f64, f64, f64); 3]) {
+        let p = points.map(|(lat,lon,h)| (
+            ((lon-self.lon0+180.).rem_euclid(360.)-180.)/self.dx,
+            (lat-self.lat0)/self.dy, h));
+        let [(a,b,h),(c,d,i),(e,f,j)] = p;
+        let area = (c-a)*(f-b)-(e-a)*(d-b);
+        if area.abs()<1e-12 || h.max(i).max(j)<=0. {return;}
+        let xmax=(a.max(c).max(e).ceil() as usize).min(self.side);
+        let ymax=(b.max(d).max(f).ceil() as usize).min(self.side);
+        for row in b.min(d).min(f) as usize..ymax {
+            for col in a.min(c).min(e) as usize..xmax {
+                let x=col as f64+0.5-a;
+                let y=row as f64+0.5-b;
+                let u=(x*(f-b)-y*(e-a))/area;
+                let v=((c-a)*y-(d-b)*x)/area;
+                if u>=0. && v>=0. && u+v<=1. {
+                    let z=&mut self.values[row*self.side+col];
+                    *z=z.max(h+u*(i-h)+v*(j-h));
+                }
+            }
+        }
+    }
+
+    pub fn wall(&mut self, a:(f64,f64), b:(f64,f64), h:f64) {
+        let dx=(b.1-a.1)/self.dx;
+        let dy=(b.0-a.0)/self.dy;
+        let n=((2.*dx.abs().max(dy.abs())).ceil() as usize).clamp(1,self.side*8);
+        for k in 0..=n {
+            let t=k as f64/n as f64;
+            let x=(a.1-self.lon0)/self.dx+t*dx;
+            let y=(a.0-self.lat0)/self.dy+t*dy;
+            if x>=0. && y>=0. && x<self.side as f64 && y<self.side as f64 {
+                let v=&mut self.values[y as usize*self.side+x as usize];
+                *v=v.max(h);
+            }
+        }
     }
 
     pub fn add(&mut self, fp: &crate::buildings::Footprint) {
@@ -481,4 +528,20 @@ pub fn tile_rgba(viewshed: &Viewshed, points: &[(f64, f64)], radius: f64) -> Vec
             _ => [0; 4],
         })
         .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn design_changes_visibility() -> Result<(), &'static str> {
+    let terrain=|p:&[(f64,f64)]| vec![0.;p.len()];
+    let params=Params{observer:10.,target:2.,..Params::default()};
+    let mut grid=RadioRoofs::new(0.,0.,200.);
+    grid.triangle([(0.0004,-0.0006,30.),(0.0004,0.0006,30.),(0.0009,0.,45.)]);
+    let tops=|p:&[(f64,f64)]|grid.heights(p);
+    let before=optical(0.,0.,200.,2.,&terrain,&params,None).ok_or("before")?;
+    let after=optical_with_roofs(0.,0.,200.,2.,&terrain,&params,None,Some(&grid)).ok_or("after")?;
+    assert!(after.share()<before.share());
+    let radio=|roofs|compute_radio(0.,0.,200.,&terrain,roofs,&params,2400.).ok_or("radio");
+    assert!(radio(Some(&tops))?.share()<radio(None)?.share());
+    Ok(())
 }

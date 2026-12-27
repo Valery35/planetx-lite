@@ -59,7 +59,7 @@ pub fn folder(layers: Vec<LayerData>, name: &str) -> Folder {
                 .unwrap_or_else(|| format!("{} {}", layer.name, n + 1));
             let color = color_field.and_then(|i| item.values.get(i)).and_then(|v| color_of(v));
             let data: Vec<(String, String)> = layer.fields.iter().cloned().zip(item.values.iter().cloned()).collect();
-            let mut parts = item.parts.into_iter();
+            let parts = item.parts.into_iter();
             match kind {
                 Kind::Point => {
                     // Точки многоточия - отдельные метки.
@@ -80,21 +80,31 @@ pub fn folder(layers: Vec<LayerData>, name: &str) -> Folder {
                     }
                 }
                 Kind::Polygon => {
-                    let Some(outer) = parts.next().filter(|p| p.len() > 2) else {
-                        continue;
-                    };
-                    let holes: Vec<Vec<(f64, f64)>> = parts.filter(|p| p.len() > 2).collect();
-                    let mut place = Place::new(&label, Kind::Polygon, outer);
-                    place.data = Some(data);
-                    if !holes.is_empty() {
-                        place.holes = Some(holes);
+                    for (outer, holes) in data::layers::polygons(&parts.collect::<Vec<_>>()) {
+                        let mut place = Place::new(&label, Kind::Polygon, outer);
+                        place.data = Some(data.clone());
+                        place.holes = (!holes.is_empty()).then_some(holes);
+                        if let Some(c) = color {
+                            place.color = c;
+                            place.fill = Some([c[0], c[1], c[2], 100]);
+                        }
+                        sub.children.push(Item::Place(place));
                     }
-                    if let Some(c) = color {
-                        place.color = c;
-                        place.fill = Some([c[0], c[1], c[2], 100]);
-                    }
-                    sub.children.push(Item::Place(place));
                 }
+            }
+        }
+        for entry in &mut sub.children {
+            if let Item::Place(p) = entry {
+                let field = |key: &str| p.data.iter().flatten()
+                    .find(|(k,_)| k.eq_ignore_ascii_case(key)).map(|(_,v)|v.clone());
+                if !crate::tool::solid::metadata(p).is_empty()
+                    && let Some(h) = field("px_height").and_then(|v|v.parse::<f64>().ok()).filter(|h|h.is_finite())
+                {
+                    p.height=h;
+                    p.extrude=true;
+                    p.mode="relativeToGround".into();
+                }
+                if let Some(text)=field("description") {p.description=text;}
             }
         }
         root.children.push(Item::Folder(sub));

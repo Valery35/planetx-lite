@@ -79,7 +79,7 @@ impl LiteApp {
                 c.set_moment(lang, moment);
             }
             for calc in [&mut self.viewshed, &mut self.insolation, &mut self.shadows].into_iter().flatten() {
-                calc.show(ctx, lang, now);
+                calc.show(ctx, lang, now, &self.marks.shapes);
                 keys.extend(calc.step(lang, now, &has, &heights, &*self.loaders.request));
                 changed |= std::mem::take(&mut calc.changed);
             }
@@ -103,6 +103,11 @@ impl LiteApp {
             }
             keys.extend(self.hydro.step(ctx, lang, now, radius, max_level, &has, &heights));
             let boxes = self.relief.boxes();
+            if self.earthwork.open && !self.earthwork.busy() {
+                self.earthwork.designs=self.marks.shapes.iter().filter(|s|s.extrude
+                    && s.kind==scene::features::Kind::Polygon
+                    && crate::tool::solid::grade(&s.model).is_some()).cloned().collect();
+            }
             keys.extend(self.earthwork.step(ctx, lang, now, radius, max_level, &boxes, &has, &heights));
             if let Some(calc) = &mut self.aef_change {
                 calc.show(ctx, lang, &*self.loaders.request);

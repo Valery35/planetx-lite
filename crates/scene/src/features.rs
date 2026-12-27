@@ -124,6 +124,7 @@ pub struct Shape {
     pub label_scale: f64,
     pub icon_heading: f64,
     pub highlight: Option<Highlight>,
+    pub model: String,
 }
 
 impl Shape {
@@ -149,6 +150,7 @@ impl Shape {
             label_scale: 1.0,
             icon_heading: 0.0,
             highlight: None,
+            model: String::new(),
         }
     }
 }

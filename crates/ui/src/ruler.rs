@@ -66,9 +66,17 @@ pub struct Values {
     pub ground_ready: bool,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub points: Vec<(f64, f64)>,
+    pub holes: Vec<Vec<(f64, f64)>>,
+}
+
 /// Точки линейки.
 #[derive(Debug, Clone)]
 pub struct Ruler {
+    pub parts: Vec<Part>,
+    pub holes: Vec<Vec<(f64, f64)>>,
     pub mode: Mode,
     pub points: Vec<(f64, f64)>,
     /// Точка под курсором или None. Резинка тянется к ней.
@@ -79,7 +87,7 @@ pub struct Ruler {
 
 impl Ruler {
     pub fn new(mode: Mode) -> Self {
-        Self { mode, points: Vec::new(), cursor: None, finished: false }
+        Self { mode, parts: Vec::new(), holes: Vec::new(), points: Vec::new(), cursor: None, finished: false }
     }
 
     pub fn set_mode(&mut self, mode: Mode) {
@@ -88,6 +96,8 @@ impl Ruler {
     }
 
     pub fn clear(&mut self) {
+        self.parts.clear();
+        self.holes.clear();
         self.points.clear();
         self.finished = false;
     }

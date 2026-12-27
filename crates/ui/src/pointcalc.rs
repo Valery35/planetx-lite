@@ -125,6 +125,12 @@ impl crate::analysis::SiteTool for Calc {
     }
 }
 
+struct Scenario {
+    layer: Layer,
+    note: String,
+    horizon: Option<Arc<Horizon>>,
+}
+
 /// Окно расчёта и его слой.
 pub struct Calc {
     pub kind: Kind,
@@ -138,6 +144,10 @@ pub struct Calc {
     frequency: f64,
     trees: bool,
     clearance: f64,
+    scenarios: [Option<Scenario>;2],
+    scenario_key: String,
+    active_design: bool,
+    planned: bool,
     include_buildings: bool,
     first: (i64, u32, u32),
     last: (i64, u32, u32),
@@ -181,6 +191,10 @@ impl Calc {
             frequency: 900.0,
             trees: false,
             clearance: 0.0,
+            scenarios: [None,None],
+            scenario_key: String::new(),
+            active_design:true,
+            planned: true,
             include_buildings: true,
             first: today,
             last: today,
@@ -250,7 +264,7 @@ impl Calc {
         self.radio = on;
     }
 
-    fn build(&mut self, lang: Lang, now: f64) {
+    fn build(&mut self, lang: Lang, now: f64, shapes: &[scene::features::Shape]) {
         let (keys, a, b, lat, lon, radius_m, ring) = match self.kind {
             Kind::Viewshed => {
                 let (lat, lon) = self.point;
@@ -287,7 +301,7 @@ impl Calc {
             }
         };
         let frequency = (self.kind == Kind::Viewshed && self.radio).then_some(self.frequency);
-        let (building_keys, roofs) = if frequency.is_some() && self.include_buildings {
+        let (building_keys, mut roofs) = if frequency.is_some() && self.include_buildings {
             let Some(keys) = viewshed::radio_building_tiles(lat, lon, radius_m) else {
                 self.status = tr(lang, "Reduce the radius to load the building tiles.").into();
                 return;
@@ -296,6 +310,28 @@ impl Calc {
         } else {
             (Vec::new(), None)
         };
+        if self.planned {
+            let reach = if self.kind==Kind::Viewshed {radius_m} else {
+                let (cell, margin, _) = insolation::layout(radius_m);
+                radius_m + cell * margin as f64
+            };
+            for s in shapes.iter().filter(|s| !s.model.is_empty() && s.extrude) {
+                let grid=roofs.get_or_insert_with(||viewshed::RadioRoofs::new(lat,lon,reach));
+                if s.model.starts_with("wall|") {
+                    for pair in s.points.windows(2) {grid.wall(pair[0],pair[1],s.height);}
+                    continue;
+                }
+                let Some(geo)=scene::features::geometry(s) else{continue;};
+                let mesh=crate::tool::solid::geometry(s,geo,&|ys,_|vec![0.;ys.len()]);
+                let Some(z)=mesh.alts else{continue;};
+                for ids in mesh.triangles.as_chunks::<3>().0{
+                    grid.triangle(std::array::from_fn(|i|{
+                        let k=ids[i] as usize;
+                        (mesh.ring[k].0,mesh.ring[k].1,z[k])
+                    }));
+                }
+            }
+        }
         let trees = if self.trees && crate::canopy::available() {
             let buffer = if self.kind==Kind::Viewshed {0.} else {insolation::TREE_REACH+3.};
             let Some(area) = crate::canopy::area(lat, lon, radius_m + buffer) else {
@@ -304,7 +340,22 @@ impl Calc {
             };
             Some((Default::default(), area, self.clearance))
         } else { None };
+        let key=format!("{lat:?}|{lon:?}|{radius_m:?}|{a:?}|{b:?}|{frequency:?}|{ring:?}|{}|{}|{}",self.include_buildings,self.trees,self.clearance);
+        if key!=self.scenario_key {
+            self.scenarios=[None,None];
+            self.scenario_key=key;
+        }
+        self.active_design=self.planned;
+        self.scenarios[usize::from(self.active_design)]=None;
         self.job = Some(Job { trees, lat, lon, radius_m, keys, started: now, missing: false, stage: Stage::Heights, a, b, ring, frequency, building_keys, roofs });
+    }
+
+    fn capture(&mut self) {
+        if let Some(layer)=self.layer.clone(){
+            self.scenarios[usize::from(self.active_design)]=Some(Scenario{
+                layer,note:self.status.clone(),horizon:self.horizon.clone(),
+            });
+        }
     }
 
     pub fn wanted_buildings(&self) -> &[TileKey] {
@@ -397,6 +448,7 @@ impl Calc {
 
     /// Убрать слой и расчёт.
     fn clear(&mut self) {
+        self.scenarios=[None,None];
         self.job = None;
         self.horizon = None;
         if self.layer.take().is_some() {
@@ -454,7 +506,7 @@ impl Calc {
                                 || vec![0.0; points.len()], |r| r.heights(points));
                             viewshed::radio_with_canopy(job.lat, job.lon, job.radius_m, heights, Some(&tops), &params, mhz, canopy)
                         } else {
-                            viewshed::optical(job.lat, job.lon, job.radius_m, cell, heights, &params, canopy)
+                            viewshed::optical_with_roofs(job.lat, job.lon, job.radius_m, cell, heights, &params, canopy, job.roofs.as_ref())
                         };
                         let ring = job.ring.take();
                         let base = job.trees.as_ref().map(|(_,_,h)| *h);
@@ -497,6 +549,7 @@ impl Calc {
                                 }
                                 self.status = format!("{} {}", self.status, analysis::built_text(lang, clock_now()));
                                 self.layer = Some(Layer::Viewshed(Arc::new(r)));
+                                self.capture();
                             }
                             None => {
                                 self.status = tr(lang, "This body has no heights.").to_string();
@@ -515,7 +568,11 @@ impl Calc {
                 while got.len() < points.len() && started.elapsed().as_secs_f64() < BUDGET * 2.0 {
                     let end = (got.len() + HEIGHT_CHUNK).min(points.len());
                     let part = points.get(got.len()..end).unwrap_or(&[]);
-                    got.extend(heights(part));
+                    let mut sample = heights(part);
+                    if let Some(grid) = &job.roofs {
+                        for (z,h) in sample.iter_mut().zip(grid.heights(part)) { *z += h; }
+                    }
+                    got.extend(sample);
                     if got.len() < end {
                         // Высот вернулось меньше точек: расчёт невозможен.
                         self.job = None;
@@ -581,6 +638,7 @@ impl Calc {
                     if let Some(h) = horizon.map(Arc::new) {
                         self.horizon = Some(h.clone());
                         self.show_shadows(lang, &h);
+                        self.capture();
                         if missing {
                             self.status = format!("{} {}", self.status, tr(lang, "Not all heights are loaded, the computation used less detailed ones."));
                         }
@@ -613,6 +671,7 @@ impl Calc {
                         self.status.push_str(&format!(" {}", sun_note(lang, low)));
                     }
                     self.layer = Some(Layer::Insolation(Arc::new(r)));
+                    self.capture();
                     self.changed = true;
                 }
             }
@@ -621,7 +680,7 @@ impl Calc {
     }
 
     /// Окно. now - секунды кадра для начала расчёта.
-    pub fn show(&mut self, ctx: &egui::Context, lang: Lang, now: f64) {
+    pub fn show(&mut self, ctx: &egui::Context, lang: Lang, now: f64, shapes: &[scene::features::Shape]) {
         if !self.open {
             return;
         }
@@ -713,6 +772,9 @@ impl Calc {
                         }
                     }
                 }
+                ui.label(tr(lang, "After construction (design objects)"));
+                ui.checkbox(&mut self.planned, "");
+                ui.end_row();
                 if crate::canopy::available() {
                     ui.label(tr(lang, "Check CHMv2 crowns on bare terrain"));
                     ui.checkbox(&mut self.trees, "");
@@ -728,6 +790,21 @@ impl Calc {
             let hint = self.site.as_ref().and_then(|s| s.hint(lang));
             ui.add(egui::Label::new(hint.unwrap_or(&self.status)).wrap());
             ui.add_space(4.0);
+            if self.job.is_none() && self.scenarios.iter().all(Option::is_some) {
+                ui.horizontal(|ui|{
+                    ui.label(if self.active_design {tr(lang,"After construction")}else{tr(lang,"Before construction")});
+                    if ui.button(tr(lang,"Show other scenario")).clicked()
+                        && let Some(other)=&self.scenarios[usize::from(!self.active_design)] {
+                        self.active_design = !self.active_design;
+                        self.planned=self.active_design;
+                        self.layer=Some(other.layer.clone());
+                        self.status.clone_from(&other.note);
+                        self.horizon.clone_from(&other.horizon);
+                        if let Some(h)=self.horizon.clone(){self.show_shadows(lang,&h);}
+                        self.changed=true;
+                    }
+                });
+            }
             let build_tip = match self.kind {
                 Kind::Viewshed => tr(lang, "What is seen from the point in the circle - a layer on the globe."),
                 Kind::Insolation => tr(lang, "Hours of direct sun per day in the area - a layer on the globe. Mountain shadows are taken from a distance of at least half the area and at least 5 km."),
@@ -736,7 +813,7 @@ impl Calc {
             pressed = analysis::buttons(ui, lang, self.layer.is_some() && self.job.is_none(), build_tip);
         });
         match pressed {
-            Some(Button::Build) => self.build(lang, now),
+            Some(Button::Build) => self.build(lang, now, shapes),
             Some(Button::Ok) => {
                 self.save(lang);
                 self.clear();

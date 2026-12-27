@@ -182,6 +182,40 @@ impl Buildings {
     }
 
     /// Убрать сетки из видеокарты: строка выключена.
+    pub fn copy_at(&self,point:(f64,f64))->Option<crate::tool::Tool>{
+        for key in &self.wanted{
+            let Some(Some(fp))=self.footprints.get(key) else{continue;};
+            let mut inside=vec![false;fp.height.len()];
+            for (i,&[y,x]) in fp.latlon.iter().enumerate(){
+                let [v,u]=fp.latlon[fp.next[i]];
+                if (y>point.0)!=(v>point.0) && x+(u-x)*(point.0-y)/(v-y)>point.1 {
+                    inside[fp.owner[i]]^=true;
+                }
+            }
+            let Some(n)=(0..inside.len()).filter(|&i|inside[i]).max_by(|&a,&b|fp.height[a].total_cmp(&fp.height[b])) else{continue;};
+            let mut seen=vec![false;fp.next.len()];
+            let mut rings=vec![];
+            for start in 0..fp.next.len(){
+                if seen[start] || fp.owner[start]!=n{continue;}
+                let mut i=start;
+                let mut ring=vec![];
+                while !seen[i]{
+                    seen[i]=true;
+                    let [lat,lon]=fp.latlon[i];
+                    ring.push((lat,lon));
+                    i=fp.next[i];
+                }
+                rings.push(ring);
+            }
+            for (outer,holes) in data::layers::polygons(&rings) {
+                if data::site::inside(&[point],&outer)[0] {
+                    return Some(crate::tool::Tool::building(outer,holes,fp.height[n]));
+                }
+            }
+        }
+        None
+    }
+
     pub fn clear(&mut self, globe: &mut render::Globe) {
         for key in self.shown.keys() {
             globe.set_subsurface(&mesh_name(*key), None);

@@ -284,6 +284,23 @@ pub fn places_layers(folder: &scene::kml::Folder, names: [&str; 3]) -> Vec<Layer
     walk(folder, "", &mut places);
     let mut out = Vec::new();
     for (kind, name) in [Kind::Point, Kind::Line, Kind::Polygon].into_iter().zip(names) {
+        let models = places.iter().any(|(p,_)| p.kind == kind && !crate::tool::solid::metadata(p).is_empty());
+        let mut fields: Vec<String> = PLACE_FIELDS.iter().map(|f| f.to_string()).collect();
+        let mut numeric = vec![false; fields.len()];
+        if models {
+            fields.extend(["px_model".to_string(), "px_height".to_string()]);
+            numeric.extend([false, true]);
+        }
+        let mut extra = Vec::new();
+        for (p,_) in places.iter().filter(|(p,_)| p.kind == kind) {
+            for (key,_) in p.data.iter().flatten() {
+                if !key.is_empty() && !fields.iter().any(|n| n.eq_ignore_ascii_case(key)) {
+                    extra.push(key.clone());
+                    fields.push(key.clone());
+                    numeric.push(false);
+                }
+            }
+        }
         let items: Vec<data::layers::Item> = places
             .iter()
             .filter(|(p, _)| p.kind == kind)
@@ -294,12 +311,16 @@ pub fn places_layers(folder: &scene::kml::Folder, names: [&str; 3]) -> Vec<Layer
                     Kind::Point => (Geom::Point, vec![p.points.iter().take(1).copied().collect()]),
                     Kind::Line => (Geom::Line, vec![p.points.clone()]),
                 };
-                let values = vec![p.name.clone(), p.description.clone(), format!("#{r:02x}{g:02x}{b:02x}"), path.clone()];
+                let mut values = vec![p.name.clone(), p.description.clone(), format!("#{r:02x}{g:02x}{b:02x}"), path.clone()];
+                if models {
+                    values.extend([crate::tool::solid::metadata(p).to_string(), p.height.to_string()]);
+                }
+                values.extend(extra.iter().map(|key| p.data.iter().flatten().find(|(k,_)|k.eq_ignore_ascii_case(key)).map(|(_,v)|v.clone()).unwrap_or_default()));
                 data::layers::Item { shape, parts, heights: Vec::new(), values }
             })
             .collect();
         if !items.is_empty() {
-            out.push(LayerData { name: name.to_string(), epsg: Some(4326), fields: PLACE_FIELDS.iter().map(|f| f.to_string()).collect(), numeric: vec![false; PLACE_FIELDS.len()], items });
+            out.push(LayerData { name: name.to_string(), epsg: Some(4326), fields, numeric, items });
         }
     }
     out
@@ -377,7 +398,7 @@ impl DataLayer {
     }
 
     /// Объект n в окне шкалы времени или слой без времени.
-    fn on(&self, n: usize) -> bool {
+    pub(crate) fn on(&self, n: usize) -> bool {
         !self.off.get(n).copied().unwrap_or(false)
     }
 

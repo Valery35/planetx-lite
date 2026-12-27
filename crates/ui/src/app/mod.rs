@@ -779,6 +779,7 @@ pub struct LiteApp {
     /// построена. None - строить заново.
     water: Option<(Vec<render::FeatureMesh>, f64)>,
     /// Сетки «Моих меток» прошлой сборки: к ним добавляется вода.
+    draft_model: Vec<scene::features::Shape>,
     marks_meshes: Vec<render::FeatureMesh>,
     /// Магнитные полюса, линии склонения, скорости плит и сетки их линий.
     geo: crate::geophysics::Geo,
@@ -1495,6 +1496,7 @@ impl LiteApp {
             dots_window: None,
             bathy: None,
             water: None,
+            draft_model: Vec::new(),
             marks_meshes: Vec::new(),
             geo: crate::geophysics::Geo::default(),
             geo_meshes: Vec::new(),
@@ -2024,6 +2026,13 @@ impl LiteApp {
                 }
             }
             Choice::Properties(path) => self.queued.push(crate::marks::Action::Properties(path)),
+            Choice::CopyBuilding => {
+                if let Some(p)=point {
+                    let tool=self.plugged.values().filter_map(|l|l.buildings()).find_map(|b|b.copy_at(p));
+                    if let Some(tool)=tool{self.set_tool(tool);}
+                    else{self.open_message=Some(tr(self.lang,"No loaded building at this point").into());}
+                }
+            }
             Choice::AddPlacemark | Choice::Measure => {
                 let Some(p) = point else {
                     return;
@@ -3109,6 +3118,13 @@ impl LiteApp {
                 let name = place.name.clone();
                 self.name_dialog = Some((NameFor::Measure(Box::new(place)), name));
             }
+            Some(crate::tool::Action::AddMany(places)) => {
+                let folder = self.tree_state.selected.clone().unwrap_or_default();
+                for place in places {
+                    self.marks.insert(&folder, scene::kml::Item::Place(place), root);
+                }
+                self.marks_changed();
+            }
             Some(crate::tool::Action::Add(place)) => {
                 let folder = self.tree_state.selected.clone().unwrap_or_default();
                 self.marks.insert(&folder, scene::kml::Item::Place(place), root);
@@ -4181,7 +4197,7 @@ impl eframe::App for LiteApp {
             let swiped = self.swipe_input(&ctx, rect);
             let busy = padded
                 || swiped
-                || self.tool.as_mut().is_some_and(|t| t.input(&ctx, &globe_response, rect, ppp, &self.nav))
+                || self.tool.as_mut().is_some_and(|t| t.input_layers(&ctx, &globe_response, rect, ppp, &self.nav, (&self.marks, &self.data_layers)))
                 || self.overlay_props.as_mut().is_some_and(|p| p.input(&ctx, &globe_response, rect, ppp, &self.nav))
                 || {
                     // Участки окон анализа: вершины тянутся мышью.
@@ -4773,11 +4789,19 @@ impl eframe::App for LiteApp {
             let water = if scale > 0.0 { self.relief.water(&self.nav.camera.ellipsoid, scale) } else { Vec::new() };
             self.water = Some((water, scale));
         }
+        let draft = self.tool.as_ref()
+            .filter(|t| t.open && t.purpose == crate::tool::Purpose::Place)
+            .and_then(|t| t.preview().map(|p| t.drafts(p)))
+            .unwrap_or_default().iter().enumerate()
+            .filter(|(i,p)| *i>0 || !crate::tool::solid::metadata(p).is_empty())
+            .map(|(_,p)|crate::marks::shape_of(p)).collect::<Vec<_>>();
+        let draft_dirty = draft != self.draft_model;
+        self.draft_model = draft;
         let fresh = self.marks.meshes(&store, now);
         let geo_stale = self.geo.shapes_dirty;
         let tracks_stale = self.tracks.dirty || self.gps.dirty;
         let data_stale = std::mem::take(&mut self.data_layers.shapes_dirty);
-        if fresh.is_some() || water_stale || geo_stale || tracks_stale || data_stale {
+        if draft_dirty || fresh.is_some() || water_stale || geo_stale || tracks_stale || data_stale {
             // Выдавленные объекты «Моих данных» стоят на рельефе:
             // строятся заново и с новыми высотами.
             if data_stale || fresh.is_some() {
@@ -4805,6 +4829,9 @@ impl eframe::App for LiteApp {
                 self.track_dots_dirty = true;
             }
             let mut all = self.marks_meshes.clone();
+            for shape in &self.draft_model {
+                all.extend(crate::marks::mesh(shape, &store));
+            }
             all.extend(self.water.iter().flat_map(|(w, _)| w.iter().cloned()));
             all.extend(self.geo_meshes.iter().cloned());
             all.extend(self.track_meshes.iter().cloned());
@@ -5047,7 +5074,7 @@ impl eframe::App for LiteApp {
             crate::grid::paint(&painter, rect, ppp, &self.nav, self.lang);
         }
         if let Some(tool) = &self.tool {
-            tool.paint(&painter, rect, ppp, &self.nav, self.lang);
+            tool.paint(&painter, rect, ppp, &self.nav, self.lang, &self.true_heights());
         }
         if let Some(props) = &self.overlay_props {
             props.paint(&painter, rect, ppp, &self.nav, self.lang);

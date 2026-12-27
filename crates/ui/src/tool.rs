@@ -12,12 +12,16 @@
 //! пикселей и перетаскивается по рельефу. Кружок в середине отрезка
 //! ставит новую вершину. Щелчок по первой вершине замыкает фигуру, по
 //! последней - завершает путь ([`scene::editing`]). Backspace и Delete
-//! убирают последнюю точку - единственная отмена, как у модуля.
+//! убирают последнюю точку. Ctrl+Z и Ctrl+Y меняют шаг истории.
 //!
 //! Фигура инструмента рисуется поверх глобуса плоско, в пикселях
 //! экрана, как резинка модуля: линии по дугам между вершинами,
 //! полупрозрачная заливка, кружки вершин и середин, у линейки - длины
 //! отрезков.
+
+mod snapping;
+mod precision;
+pub(crate) mod solid;
 
 use eframe::egui;
 use globe_core::DVec3;
@@ -64,6 +68,7 @@ pub enum Purpose {
 pub enum Action {
     /// Новая метка в «Мои метки».
     Add(Place),
+    AddMany(Vec<Place>),
     /// Метка по пути заменяется.
     Update(Vec<usize>, Place),
     /// Профиль высот линии или пути линейки.
@@ -75,6 +80,12 @@ pub enum Action {
 
 /// Инструмент: точки, окно и вершины на глобусе.
 pub struct Tool {
+    trace: Option<egui::Pos2>,
+    start_shape: Option<Ruler>,
+    snap_radius: f64,
+    solid_model: solid::Model,
+    precision: precision::Precision,
+    history: precision::History,
     pub purpose: Purpose,
     pub ruler: Ruler,
     pub open: bool,
@@ -162,6 +173,15 @@ impl Tool {
         tool
     }
 
+    pub fn building(points:Vec<(f64,f64)>, holes:Vec<Vec<(f64,f64)>>,height:f64)->Self{
+        let mut tool=Self::place(Mode::Polygon);
+        tool.ruler.points=points;
+        tool.ruler.holes=holes;
+        tool.ruler.finished=true;
+        tool.solid_model=solid::Model{index:1,height,floors:(height/3.).round().clamp(1.,300.) as usize,..Default::default()};
+        tool
+    }
+
     /// Новая метка вида mode.
     pub fn place(mode: Mode) -> Self {
         Self::with(Purpose::Place, mode, color_of(mode))
@@ -182,6 +202,7 @@ impl Tool {
             Some(keys) => crate::placeprops::PlaceFields::tour_points(place, keys),
             None => place.points.clone(),
         };
+        tool.ruler.holes = place.holes.clone().unwrap_or_default();
         tool.fixed = place.alts.is_some();
         tool.props = Some(props);
         tool.ruler.finished = true;
@@ -189,6 +210,7 @@ impl Tool {
         tool.description = place.description.clone();
         tool.width = place.width;
         tool.fill = place.fill.is_some();
+        tool.solid_model = solid::Model::read(place);
         tool.original = Some(place.clone());
         tool
     }
@@ -196,6 +218,12 @@ impl Tool {
     fn with(purpose: Purpose, mode: Mode, color: egui::Color32) -> Self {
         Self {
             purpose,
+            trace: None,
+            start_shape: None,
+            snap_radius: 0.,
+            solid_model: solid::Model::default(),
+            precision: precision::Precision::default(),
+            history: precision::History::default(),
             ruler: Ruler::new(mode),
             open: true,
             name: String::new(),
@@ -250,6 +278,8 @@ impl Tool {
         let mut place = self.original.clone().unwrap_or_else(|| Place::new("", figure.kind, Vec::new()));
         place.kind = figure.kind;
         place.points = figure.points;
+        place.holes = (figure.kind == Kind::Polygon && !self.ruler.holes.is_empty())
+            .then(|| self.ruler.holes.clone());
         place.name = self.name.trim().to_string();
         place.description = description;
         let [r, g, b, a] = self.rgba();
@@ -273,6 +303,9 @@ impl Tool {
             place.color = RULER_COLOR;
             place.fill = (figure.kind == Kind::Polygon).then_some(RULER_FILL);
         }
+        if self.purpose != Purpose::Ruler && !self.fixed && !self.solid_on && place.tour.is_none() {
+            self.solid_model.apply(&mut place);
+        }
         Some(place)
     }
 
@@ -289,6 +322,18 @@ impl Tool {
 
     /// Метка с правками окна для показа на глобусе, как `preview`
     /// окна свойств модуля.
+    pub fn drafts(&self, place: Place) -> Vec<Place> {
+        let mut out=vec![place];
+        for (i,part) in self.ruler.parts.iter().enumerate() {
+            let mut copy=out[0].clone();
+            copy.points=part.points.clone();
+            copy.holes=(!part.holes.is_empty()).then(||part.holes.clone());
+            copy.name=format!("{} · {}",copy.name,i+2);
+            out.push(copy);
+        }
+        out
+    }
+
     pub fn preview(&self) -> Option<Place> {
         self.place_of(self.description.clone())
     }
@@ -332,7 +377,11 @@ impl Tool {
                 ui.set_max_width(300.0);
                 match self.purpose {
                     Purpose::Ruler => action = self.ruler_body(ui, lang, names, heights),
-                    _ => action = self.place_body(ui, lang, names),
+                    _ => {
+                        egui::ScrollArea::vertical()
+                            .max_height((ctx.content_rect().height()-130.).max(160.))
+                            .show(ui, |ui| action = self.place_body(ui, lang, names));
+                    }
                 }
             });
         // Окно закрывают крестик и кнопки OK и «Отмена».
@@ -454,11 +503,37 @@ impl Tool {
     }
 
     fn place_body(&mut self, ui: &mut egui::Ui, lang: Lang, names: &[String]) -> Option<Action> {
+        if !self.fixed && self.drag.is_none() && !ui.input(|i| i.pointer.primary_down()) {
+            self.history.observe(&self.ruler,&self.solid_model);
+        }
+        if !self.fixed {
+            let previous = self.ruler.mode;
+            self.history.show(ui, lang, &mut self.ruler,&mut self.solid_model);
+            if previous != self.ruler.mode {
+                self.reset_name(lang, names);
+            }
+        }
         if self.purpose == Purpose::Place {
             self.tabs(ui, lang, &PLACE_MODES, names);
             ui.separator();
         }
         ui.label(egui::RichText::new(self.hint(lang)).weak());
+        if !self.fixed && self.props.as_ref().is_none_or(|p| p.tour_keys.is_none()) {
+            ui.horizontal(|ui| {
+                ui.label(tr(lang, "Snap to places and layers, m"));
+                ui.add(egui::DragValue::new(&mut self.snap_radius).speed(0.1).range(0.0..=1000.))
+                    .on_hover_text(tr(lang,"Vertices, intersections and edges. 0 disables snapping."));
+            });
+            if self.precision.show(ui, lang, &mut self.ruler, self.purpose == Purpose::Place) {
+                self.reset_name(lang, names);
+            }
+            if self.purpose == Purpose::Place && self.precision.describe(ui, lang, &mut self.ruler, &mut self.solid_model) {
+                self.reset_name(lang, names);
+            }
+            if !self.solid_on {
+                self.solid_model.ui(ui, lang, &self.ruler);
+            }
+        }
         egui::Grid::new("planetx-place-rows").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
             ui.label(tr(lang, "Name"));
             ui.add(egui::TextEdit::singleline(&mut self.name).hint_text(tr(lang, "Untitled")))
@@ -501,7 +576,10 @@ impl Tool {
                         self.open = false;
                     }
                     (_, Some(place)) => {
-                        action = Some(Action::Add(place));
+                        action = Some(if self.ruler.parts.is_empty(){Action::Add(place)}
+                            else {Action::AddMany(self.drafts(place))});
+                        self.history = precision::History::default();
+                        self.precision.reset_operand();
                         self.ruler.clear();
                         self.name.clear();
                         self.auto_name.clear();
@@ -536,6 +614,37 @@ impl Tool {
     /// Мышь и клавиши инструмента над глобусом. rect - место глобуса,
     /// ppp - пикселей кадра на логический пиксель. true - мышь занята
     /// инструментом (тянется вершина), навигации она не достаётся.
+    pub fn input_layers(&mut self, ctx: &egui::Context, response: &egui::Response,
+        rect: egui::Rect, ppp: f64, nav: &Navigator, sources: (&crate::marks::Marks, &crate::datalayers::DataLayers)) -> bool {
+        let drag = self.drag;
+        let before = self.ruler.points.len();
+        let busy = self.input(ctx, response, rect, ppp, nav);
+        if self.snap_radius > 0. && !self.fixed && !self.solid_on {
+            let at = if drag.is_some() && self.drag.is_none() && response.drag_stopped() {
+                drag
+            } else if response.clicked() && !busy && (self.ruler.points.len() > before || self.ruler.mode == Mode::Point) {
+                self.ruler.points.len().checked_sub(1)
+            } else {None};
+            if self.precision.pointer==0 && let Some(i) = at && let Some(p) = self.ruler.points.get_mut(i) {
+                let mut snap = snapping::Snap::new(*p,self.snap_radius);
+                for s in &sources.0.shapes {
+                    if self.original.as_ref().is_some_and(|o|o.name==s.name && o.kind==s.kind) {continue;}
+                    snap.part(&s.points,s.kind==Kind::Polygon);
+                    for h in s.holes.iter().flatten(){snap.part(h,true);}
+                }
+                for l in sources.1.list.iter().filter(|l|l.visible){
+                    for (_,item) in l.data.items.iter().enumerate().filter(|(n,_)|l.on(*n)){
+                        for part in &item.parts{
+                            snap.part(part,item.shape==data::layers::Shape::Polygon);
+                        }
+                    }
+                }
+                *p=snap.result();
+            }
+        }
+        busy
+    }
+
     pub fn input(&mut self, ctx: &egui::Context, response: &egui::Response, rect: egui::Rect, ppp: f64, nav: &Navigator) -> bool {
         if self.fixed {
             return false;
@@ -557,6 +666,22 @@ impl Tool {
         // Щелчок по окну или меню над глобусом глобусу не достаётся.
         let on_globe = pos.is_some_and(|p| rect.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l == response.layer_id));
         self.ruler.cursor = response.hover_pos().and_then(ground);
+        if self.precision.pointer==4 && self.purpose==Purpose::Place && matches!(self.ruler.mode,Mode::Polygon|Mode::Path) && !self.ruler.finished {
+            if pressed && on_globe && let Some(p)=pos && let Some((lat,lon))=ground(p){
+                self.ruler.add(lat,lon);
+                self.trace=Some(p);
+            }
+            if let Some(last)=self.trace {
+                if !down {
+                    self.trace=None;
+                    if self.ruler.points.len()>=if self.ruler.mode==Mode::Polygon{3}else{2}{self.ruler.finish();}
+                }else if let Some(p)=pos && last.distance(p)>5. && self.ruler.points.len()<4000 && let Some((lat,lon))=ground(p){
+                    self.ruler.add(lat,lon);
+                    self.trace=Some(p);
+                }
+                return true;
+            }
+        } else {self.trace=None;}
         let radius = GRAB_PIXELS * ppp;
         if pressed && on_globe && let Some(p) = pos {
             let (px, py) = to_px(p);
@@ -564,6 +689,7 @@ impl Tool {
             self.press_at = Some(p);
             match editing::pick(&vertices, &middles, px, py, radius) {
                 Some(Picked::Vertex(i)) => {
+                    self.start_shape = (1..=3).contains(&self.precision.pointer).then(||self.ruler.clone());
                     self.drag = Some(i);
                     self.pressed = Some((i, false));
                 }
@@ -583,7 +709,11 @@ impl Tool {
                 let far = pos.zip(self.press_at).is_some_and(|(p, at)| p.distance(at) > CLICK_PIXELS);
                 let moved = self.pressed.is_some_and(|(_, m)| m) || far;
                 if moved && let Some((lat, lon)) = pos.and_then(ground) {
-                    self.ruler.move_to(index, lat, lon);
+                    if let Some(start)=&self.start_shape {
+                        self.precision.gesture(&mut self.ruler,start,index,(lat,lon));
+                    } else {
+                        self.ruler.move_to(index, lat, lon);
+                    }
                     if let Some((_, m)) = &mut self.pressed {
                         *m = true;
                     }
@@ -591,6 +721,7 @@ impl Tool {
                 return true;
             }
             self.drag = None;
+            self.start_shape = None;
             if let Some((index, false)) = self.pressed.take() {
                 // Щелчок по вершине без перетаскивания.
                 match editing::click_result(self.ruler.mode.drawing(), self.ruler.points.len(), index, self.ruler.finished) {
@@ -664,10 +795,16 @@ impl Tool {
     }
 
     /// Фигура, вершины и подписи отрезков поверх глобуса.
-    pub fn paint(&self, painter: &egui::Painter, rect: egui::Rect, ppp: f64, nav: &Navigator, lang: Lang) {
+    pub fn paint(&self, painter: &egui::Painter, rect: egui::Rect, ppp: f64, nav: &Navigator, lang: Lang, elevations: data::viewshed::Heights) {
         let to_screen = |p: [f64; 2]| rect.min + egui::vec2((p[0] / ppp) as f32, (p[1] / ppp) as f32);
         let color = if self.purpose == Purpose::Ruler { rgba(RULER_COLOR) } else { self.color };
         let stroke = egui::Stroke::new(self.width as f32, color);
+        for part in &self.ruler.parts {
+            if let [point]=part.points.as_slice() {
+                let (p,visible)=Self::pixel(nav,*point);
+                if visible{painter.circle_filled(to_screen(p),4.,color);}
+            }
+        }
         if let Some(figure) = self.ruler.figure(true) {
             let closed = figure.kind == Kind::Polygon;
             let mut pairs: Vec<((f64, f64), (f64, f64))> = figure.points.windows(2).map(|w| (w[0], w[1])).collect();
@@ -679,7 +816,12 @@ impl Tool {
             }
             if closed {
                 let fill_alpha = if self.purpose == Purpose::Ruler { RULER_FILL[3] } else if self.fill { FILL_ALPHA } else { 0 };
-                let pixels: Vec<Pixel> = figure.points.iter().map(|p| Self::pixel(nav, *p)).collect();
+                let mut rings = vec![figure.points.clone()];
+                for hole in &self.ruler.holes {
+                    pairs.extend(hole.iter().copied().zip(hole.iter().copied().cycle().skip(1)));
+                    rings.push(hole.clone());
+                }
+                let pixels: Vec<Pixel> = rings.iter().flatten().map(|p| Self::pixel(nav, *p)).collect();
                 if fill_alpha > 0 && pixels.iter().all(|p| p.1) {
                     let [r, g, b, _] = color.to_srgba_unmultiplied();
                     let fill = egui::Color32::from_rgba_unmultiplied(r, g, b, fill_alpha);
@@ -687,7 +829,12 @@ impl Tool {
                     for (p, _) in &pixels {
                         mesh.colored_vertex(to_screen(*p), fill);
                     }
-                    for tri in features::triangulate(&features::plane(&figure.points)).as_chunks::<3>().0 {
+                    let indices = if rings.len() == 1 {
+                        features::triangulate(&features::plane(&figure.points))
+                    } else {
+                        features::holed_triangles(&rings)
+                    };
+                    for tri in indices.as_chunks::<3>().0 {
                         mesh.add_triangle(tri[0], tri[1], tri[2]);
                     }
                     painter.add(egui::Shape::mesh(mesh));
@@ -699,6 +846,19 @@ impl Tool {
                 for w in pixels.windows(2) {
                     if w[0].1 && w[1].1 {
                         painter.line_segment([to_screen(w[0].0), to_screen(w[1].0)], stroke);
+                    }
+                }
+                if self.precision.dimensions && figure.points.len()<=100 {
+                    let distance=geodesic::length(&[a,b]);
+                    if distance>0.01 && let Some(mid)=measure::segment_midpoints(&[a,b],false).first(){
+                        let (p,visible)=Self::pixel(nav,*mid);
+                        if visible {
+                            let mut label=format!("{distance:.2}{} · {:.1}°",tr(lang," m"),geodesic::bearing(a,b).rem_euclid(360.));
+                            if let [za,zb]=elevations(&[a,b]).as_slice() && za.is_finite() && zb.is_finite(){
+                                label.push_str(&format!(" · {:+.1}%",(zb-za)*100./distance));
+                            }
+                            painter.text(to_screen(p),egui::Align2::CENTER_BOTTOM,label,egui::FontId::proportional(12.),color);
+                        }
                     }
                 }
                 if self.purpose == Purpose::Ruler && !closed && figure.points.len() > 2 {

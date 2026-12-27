@@ -39,6 +39,7 @@ import = ["data/import"]
 addins = ["dep:addin-host", "dep:addin-api", "dep:sha2"]
 
 [dependencies]
+geo = { version = "0.34", default-features = false }
 globe-core.workspace = true
 terrain.workspace = true
 data.workspace = true

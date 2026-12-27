@@ -746,6 +746,14 @@ impl LiteApp {
                         Confirmed::RemoveMany(paths),
                     ));
                 }
+                crate::marks::Action::GroupMany(paths) => {
+                    let group=scene::kml::Folder::new(tr(self.lang,"Object group"));
+                    let path=self.marks.insert(&[],scene::kml::Item::Folder(group),crate::marks::root_name(self.lang));
+                    if self.marks.move_many(&paths,&path,true) {
+                        self.reset_selection();
+                        self.marks_changed();
+                    }
+                }
                 crate::marks::Action::CopyMany(paths) => {
                     let tree = self.marks.export_many(&paths);
                     self.copy_tree(ui.ctx(), tree);
@@ -889,6 +897,21 @@ impl LiteApp {
                 crate::marks::Action::CancelRename => self.tree_state.renaming = None,
                 crate::marks::Action::SaveKml(path) => self.save_marks(&path, crate::export::Kind::Kml),
                 crate::marks::Action::SaveScene(path) => self.save_marks(&path, crate::export::Kind::Scene),
+                #[cfg(feature = "import")]
+                crate::marks::Action::SaveGpkg(path) => {
+                    if let Some(tree) = self.marks.export_tree(&path) {
+                        let layers = crate::datalayers::places_layers(&tree, ["points", "lines", "polygons"]);
+                        if layers.is_empty() {
+                            self.open_message = Some(tr(self.lang, "The folder has no placemarks with points.").into());
+                        } else {
+                            self.open_message = match data::layers::to_gpkg(&layers)
+                                .and_then(|bytes| crate::export::save_bytes("PlanetX.gpkg", ("GeoPackage","gpkg"), &bytes)) {
+                                Ok(path) => path.map(|s|trf(self.lang,"Saved: {to}", &[("to",&s)])),
+                                Err(error) => Some(error),
+                            };
+                        }
+                    }
+                }
                 crate::marks::Action::ToLayers(path) => self.places_to_layers(&path),
                 crate::marks::Action::OverlayToLayers(path) => self.overlay_to_layers(&path),
                 crate::marks::Action::Move(from, to, into) => {
