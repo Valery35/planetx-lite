@@ -90,6 +90,15 @@
 
 ## Журнал публикаций
 
+### PlanetX Lite 0.35.1 и RustPlanetX 0.10.1, 28 декабря 2026 года
+
+Обновление оформления слоёв RustGIS и сохранение высот вершин полигонов при обмене GeoJSON.
+
+- [PlanetX Lite 0.35.1](https://github.com/Valery35/planetx-lite/releases/tag/v0.35.1) · [Веб-версия](https://valery35.github.io/planetx-lite/) · [Сборки](https://github.com/Valery35/planetx-lite/actions/runs/52170358910). Семь файлов сверены по SHA256SUMS.
+- [RustPlanetX 0.10.1](https://github.com/Valery35/rustplanetx/releases/tag/v0.10.1) · [Заявка в каталог RustGIS](https://github.com/opengeos/rustgis-plugins/pull/156). Три программы совпали с общим пакетом. Проверки заявки прошли. На Windows в отдельном профиле RustGIS 0.13.0 проверены четыре команды с адаптером сессии.
+- Анонсы от 28 декабря. [X](https://x.com/Valery35/status/2137304281447579724) · [ВКонтакте](https://vk.ru/wall-241229428_99) · [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7543071208553132032/) · [Facebook](https://www.facebook.com/valery35/posts/pfbid0i6RUp6v8fUL5eAp2fefGDs4anWU7vf5w672MmzGo6VhBCmGgjhc9hB3CGyy4rKcWl). Все четыре записи проверены по постоянным ссылкам.
+- Оба уведомления автору в Telegram отправлены. Дот подтвердил сохранение восьми ссылок в «Координации рабочих чатов».
+
 ### PlanetX 1.50.0, PlanetX Lite 0.35.0 и RustPlanetX 0.10.0, 27 декабря 2026 года
 
 Редактор объектов. Точные размеры и привязки, трёхмерные здания по команде, передача слоёв в ГИС и сравнение расчётов до и после строительства.
