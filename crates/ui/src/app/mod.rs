@@ -3411,12 +3411,14 @@ impl LiteApp {
                 });
             });
             ui.separator();
+            if editing {
+                if let Some(tool) = &mut self.tool {
+                    self.side.tool = tool.edit_body(ui, lang, &names);
+                }
+                return;
+            }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                if editing {
-                    if let Some(tool) = &mut self.tool {
-                        self.side.tool = tool.edit_body(ui, lang, &names);
-                    }
-                } else if let Some(props) = &mut self.overlay_props {
+                if let Some(props) = &mut self.overlay_props {
                     self.side.overlay = Some(props.body(ui, lang));
                 } else if let Some(props) = &mut self.folder_props {
                     self.side.folder = Some(props.body(ui, lang, current));

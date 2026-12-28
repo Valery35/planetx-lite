@@ -1082,9 +1082,76 @@ impl LiteApp {
     }
 }
 
+/// Демосцена открывается только по явной ссылке редактора.
+/// При повторном входе используем изменённую копию во временных метках.
+fn works_path(marks: &mut Marks, root: &str) -> Option<Vec<usize>> {
+    use scene::kml::{Item, read_kml};
+    let mut folder = read_kml(include_bytes!("works-180.kml"), "Works").ok()?;
+    folder.description = "PlanetX Lite · works-180-v1".to_string();
+    let existing = marks.temporary_folder()?.children.iter().position(|item| {
+        matches!(item, Item::Folder(f) if f.description == folder.description)
+    });
+    let mut path = match existing {
+        Some(i) => {
+            let mut path = marks::TEMPORARY.to_vec();
+            path.push(i);
+            path
+        }
+        None => marks.insert(&marks::TEMPORARY, Item::Folder(folder), root),
+    };
+    let children = &marks.folder(&path)?.children;
+    let channel = children.iter().position(|item| {
+        matches!(item, Item::Place(p) if p.data.iter().flatten().any(|(key,value)| key == "px_model" && value.starts_with("channel|")))
+    }).or_else(|| children.iter().position(|item| matches!(item, Item::Place(_))))?;
+    path.push(channel);
+    Some(path)
+}
+
+impl LiteApp {
+    /// Открыть учебный участок на 180-м меридиане и редактор канала.
+    pub fn with_works_example(mut self) -> Self {
+        if let Some(path) = works_path(&mut self.marks, marks::root_name(self.lang)) {
+            self.marks_changed();
+            self.tree_state.selected = Some(path.clone());
+            if let Some(place) = self.marks.place(&path) {
+                self.tool = Some(crate::tool::Tool::edit(path, place));
+            }
+            if let Some(pose) = crate::share::parse_pose("0,180,660,12,52") {
+                self = self.with_pose(pose);
+            }
+        }
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::quiet;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn works_link_reopens_channel() {
+        let mut app = quiet_app().with_works_example();
+        assert_eq!(app.marks.temporary_count(), 1);
+        let place = app.tool.as_ref().unwrap().original().unwrap();
+        assert_eq!(place.name, "Канал");
+        assert!(place.alts.is_none());
+        assert_eq!(place.height, 4.);
+        let ctx = eframe::egui::Context::default();
+        quiet::frame(&ctx, &mut app, vec![]);
+        let frame = quiet::frame(&ctx, &mut app, vec![]);
+        let water = quiet::text_at(&frame, crate::i18n::tr(app.lang, "Water")).unwrap();
+        quiet::click(&ctx, &mut app, water);
+        let frame = quiet::frame(&ctx, &mut app, vec![]);
+        assert!(quiet::text_at(&frame, "16.000").is_some());
+        let saved = crate::places::to_text(app.marks.temporary_folder().unwrap()).unwrap();
+        let mut marks = crate::marks::Marks::default();
+        marks.set_temporary(crate::places::from_text(&saved).unwrap(), "root");
+        let path = super::works_path(&mut marks, "root").unwrap();
+        assert_eq!(marks.place(&path).unwrap().name, "Канал");
+        assert_eq!(marks.temporary_count(), 1);
+    }
+
 
     /// Программа без сети и видеокарты.
     fn quiet_app() -> super::LiteApp {

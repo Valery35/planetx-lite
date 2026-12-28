@@ -49,6 +49,7 @@ fn main() {
     let search = window.location().search().unwrap_or_default();
     let params: Vec<&str> = search.trim_start_matches('?').split('&').collect();
     let scenario = params.iter().find_map(|p| p.strip_prefix("check=")).and_then(ui::Scenario::from_name);
+    let works = params.contains(&"editor=works");
     let gl_only = params.contains(&"gl");
     // Адреса в параметрах закодированы, как их кодирует браузер.
     let decoded = |key: &str| {
@@ -105,6 +106,9 @@ fn main() {
                     };
                     let report: ui::Report = Box::new(move |text, _ok| show(text));
                     let mut app = ui::LiteApp::new(cc, loaders, scenario, report).with_scenes(&demo);
+                    if works {
+                        app = app.with_works_example();
+                    }
                     if let Some(pose) = query.pose.clone() {
                         app = app.with_pose(pose);
                     }

@@ -108,6 +108,7 @@ impl Precision {
                 rise,
                 az,
                 floors: (height / 3.).round().clamp(1., 300.) as usize,
+                ..Default::default()
             },
         ))
     }

@@ -2,14 +2,15 @@
 // Copyright (C) 2026 ООО «Информ++». Лицензия Apache 2.0.
 // SPDX-License-Identifier: Apache-2.0
 //! Параметры проектных объектов, общие с модулем QGIS.
+mod works;
 use super::{Lang, Mode, Ruler, egui, tr};
 use scene::features::{Geometry, Kind, Shape};
 use scene::kml::Place;
 use std::f64::consts::PI;
 
-pub(super) const KINDS: [&str; 13] = [
+pub(super) const KINDS: [&str; 18] = [
     "", "flat", "gabled", "hipped", "skillion", "mansard", "pyramid", "cone", "sphere", "slope",
-    "wall", "pipe", "mast",
+    "wall", "pipe", "mast", "bridge", "dam", "pit", "placer", "channel",
 ];
 
 pub(crate) fn metadata(p: &Place) -> &str {
@@ -36,6 +37,7 @@ pub(super) struct Model {
     pub(super) rise: f64,
     pub(super) az: f64,
     pub(super) floors: usize,
+    pub(super) section: works::Section,
 }
 impl Default for Model {
     fn default() -> Self {
@@ -45,6 +47,7 @@ impl Default for Model {
             rise: 3.,
             az: 90.,
             floors: 3,
+            section: Default::default(),
         }
     }
 }
@@ -53,6 +56,9 @@ impl Model {
         let mut it = text.split('|');
         let name = it.next()?;
         let index = KINDS.iter().position(|k| *k == name)?;
+        if index >= 13 {
+            return works::Section::decode(index, height, it);
+        }
         let rise = it.next()?.parse().ok()?;
         let az = it.next()?.parse().ok()?;
         let floors = it.next()?.parse().ok()?;
@@ -66,6 +72,7 @@ impl Model {
             rise,
             az,
             floors,
+            ..Default::default()
         })
     }
     pub(super) fn read(p: &Place) -> Self {
@@ -75,8 +82,8 @@ impl Model {
         i == 0
             || match k {
                 Kind::Point => i == 12,
-                Kind::Line => matches!(i, 10 | 11),
-                Kind::Polygon => matches!(i, 1 | 9) || (!cut && i < 10),
+                Kind::Line => matches!(i, 10 | 11) || (!cut && matches!(i, 13 | 14 | 16 | 17)),
+                Kind::Polygon => matches!(i, 1 | 9) || (!cut && (i < 10 || i == 15)),
             }
     }
     pub(super) fn apply(&self, p: &mut Place) {
@@ -98,13 +105,29 @@ impl Model {
         p.height = self.height;
         p.mode = "relativeToGround".into();
         p.extrude = true;
-        let s = format!(
-            "{}|{}|{}|{}",
-            KINDS[self.index], self.rise, self.az, self.floors
-        );
+        let s = if self.index >= 13 {
+            self.section.encode(self.index)
+        } else {
+            format!(
+                "{}|{}|{}|{}",
+                KINDS[self.index], self.rise, self.az, self.floors
+            )
+        };
         p.data
             .get_or_insert_with(Vec::new)
             .push(("px_model".into(), s));
+    }
+    pub(super) fn sync_kind(&mut self, r: &Ruler) -> (Kind, bool) {
+        let kind = match r.mode {
+            Mode::Point => Kind::Point,
+            Mode::Path | Mode::Line => Kind::Line,
+            _ => Kind::Polygon,
+        };
+        let cut = !r.holes.is_empty() || r.points.len() > 256;
+        if !Self::allowed(self.index, kind, cut) {
+            self.index = 0;
+        }
+        (kind, cut)
     }
     pub(super) fn ui(&mut self, ui: &mut egui::Ui, lang: Lang, r: &Ruler) {
         let names = [
@@ -121,29 +144,42 @@ impl Model {
             tr(lang, "Wall"),
             tr(lang, "Pipeline"),
             tr(lang, "Mast"),
+            tr(lang, "Bridge / ramp"),
+            tr(lang, "Embankment dam"),
+            tr(lang, "Open pit"),
+            tr(lang, "Gold placer"),
+            tr(lang, "Open channel"),
         ];
-        let kind = match r.mode {
-            Mode::Point => Kind::Point,
-            Mode::Path | Mode::Line => Kind::Line,
-            _ => Kind::Polygon,
-        };
-        let cut = !r.holes.is_empty() || r.points.len() > 256;
-        if !Self::allowed(self.index, kind, cut) {
-            self.index = 0;
-        }
-        egui::ComboBox::from_label(tr(lang, "3D object"))
-            .selected_text(names[self.index])
-            .show_ui(ui, |ui| {
-                for (i, label) in names.into_iter().enumerate() {
-                    if Self::allowed(i, kind, cut) {
-                        ui.selectable_value(&mut self.index, i, label);
+        let (kind, cut) = self.sync_kind(r);
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(tr(lang, "3D object"));
+            egui::ComboBox::from_id_salt("px-object")
+                .selected_text(names[self.index])
+                .show_ui(ui, |ui| {
+                    for (i, label) in names.into_iter().enumerate() {
+                        if Self::allowed(i, kind, cut) {
+                            ui.selectable_value(&mut self.index, i, label);
+                        }
+                    }
+                });
+        });
+        if self.index == 0 && !cut {
+            ui.horizontal_wrapped(|ui| {
+                for i in [13, 14, 17, 16, 15, 1, 2, 12] {
+                    if Self::allowed(i, kind, cut) && ui.button(names[i]).clicked() {
+                        self.index = i;
                     }
                 }
             });
-        if cut {
+        }
+        if cut && kind == Kind::Polygon {
             ui.weak(tr(lang, "Use a flat roof for cutouts"));
         }
         let i = self.index;
+        if i >= 13 {
+            self.section_ui(ui, lang, r);
+            return;
+        }
         if i == 0 {
             return;
         }
@@ -268,6 +304,13 @@ pub(crate) fn geometry(
         lon,
         sx: 111320. * lat.to_radians().cos().max(1e-6),
     };
+    if m.index >= 13 {
+        return m.works_mesh(&s.points, terrain).unwrap_or_else(|_| {
+            g.triangles.clear();
+            g.wall.clear();
+            g
+        });
+    }
     let xy: Vec<_> = s.points.iter().map(|&p| frame.xy(p)).collect();
     let (lats, lons): (Vec<_>, Vec<_>) = g.ring.iter().copied().unzip();
     let ground = terrain(&lats, &lons);
@@ -358,7 +401,7 @@ mod tests {
     use super::*;
     #[test]
     fn roofs_and_solids() -> Result<(), &'static str> {
-        for (i, name) in KINDS.iter().enumerate().skip(1) {
+        for (i, name) in KINDS.iter().enumerate().take(13).skip(1) {
             let k = match i {
                 12 => Kind::Point,
                 10 | 11 => Kind::Line,

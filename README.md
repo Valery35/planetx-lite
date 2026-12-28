@@ -10,6 +10,8 @@ a web page, on phones too.
 
 **Web page:** https://valery35.github.io/planetx-lite/
 
+[Engineering editor · examples and calculators (Russian)](https://valery35.github.io/planetx-lite/editor.html)
+
 **Downloads:** [releases](https://github.com/Valery35/planetx-lite/releases)
 
 **User guide:** [doc/manual/MANUAL.en.md](doc/manual/MANUAL.en.md)
@@ -108,6 +110,8 @@ window.
 страницей в браузере, на телефоне тоже.
 
 **Страница:** https://valery35.github.io/planetx-lite/
+
+[Инженерный редактор · запуск, примеры и расчёты](https://valery35.github.io/planetx-lite/editor.html)
 
 **Загрузки:** [выпуски](https://github.com/Valery35/planetx-lite/releases)
 

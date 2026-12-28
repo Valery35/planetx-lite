@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- PlanetX Lite · Copyright (C) 2026 ООО «Информ++». Лицензия Apache 2.0. SPDX-License-Identifier: Apache-2.0 -->
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlanetX Lite · Инженерный редактор на глобусе</title>
+<meta name="description" content="Учебный участок на 180-м меридиане. Мосты, съезды, плотины, карьеры, россыпи и каналы. Примеры расчёта расхода и глубины.">
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:1rem}body{margin:0;background:#f1f5f4;color:#163345;font:16px/1.55 system-ui,sans-serif}main,header{width:min(1100px,91vw);margin:auto}header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;padding:20px 0}a{color:#006c68;text-underline-offset:4px}header a{text-decoration:none}header strong{font-size:21px;letter-spacing:-.7px}em{color:#1dbca7;font-style:normal}.hero{background:#102434;color:white;border-radius:22px;padding:clamp(22px,4vw,48px);display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:center}.hero p{color:#cee1e9}.hero small{color:#88e6d5;text-transform:uppercase;letter-spacing:1.8px;font-weight:bold}.hero a{color:#89edd9}.hero .btn{display:inline-block;padding:12px 18px;background:#80ecd4;color:#0b3031;border-radius:9px;font-weight:700;text-decoration:none}.hero svg{width:100%;height:auto}.hero a:hover,.hero a:focus-visible{color:white;background:#176761}
+h1,h2,h3{line-height:1.15;letter-spacing:-.04em}h1{font-size:clamp(32px,4vw,52px);margin:14px 0}h2{font-size:clamp(25px,3vw,34px);margin:38px 0 15px}h3{margin:0 0 10px;font-size:21px}article{padding:24px;background:white;border-radius:15px;margin:12px 0}article h2{margin-top:0;font-size:23px}ol{padding-left:22px}li{margin:9px 0;padding-left:4px}.cards,section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,214px),1fr))}.cards article{margin:0;border-top:4px solid #269c8c}.cards article:nth-child(2){border-color:#ce8841}.cards article:nth-child(3){border-color:#b6923b}.cards article:last-child{border-color:#439cca}input,select{width:100%;padding:10px;font:inherit;border:1px solid #abc2cb;border-radius:7px;color:inherit;background:#f7fbfc}select{width:auto;margin:12px 0}label{font-size:14px}article svg{display:block;width:100%;height:175px;background:#eff8fc;border-radius:10px;margin:16px 0}output{display:block;font-weight:650;color:#00655f;font-size:19px;margin:12px 0}small,footer{color:#4b6170}footer{margin:36px 0}summary{cursor:pointer;font-weight:650}details{background:#e2edeb;border-radius:12px;padding:16px;margin:16px 0}a:hover{text-decoration:underline}@media(max-width:820px){.hero{grid-template-columns:1fr}.hero svg{max-height:210px}header nav{font-size:14px}article{padding:16px}}
+</style></head>
+<body><header><a href="./"><strong>Planet<em>X</em> Lite</strong></a><nav><a href="#start">Первые шаги</a><a href="#models">Объекты</a><a href="#water">Гидравлика</a></nav></header>
+<main><div class="hero"><div><small>Учебный участок · 180°</small>
+<h1>Инженерный редактор на глобусе</h1>
+<p>Проложите ось моста, задайте уступы карьера или подберите глубину канала. Начните с шести готовых объектов по обе стороны 180-го меридиана.</p>
+<nav><a class="btn" href="./?editor=works">Открыть редактор →</a><a href="./?editor=works&amp;gl">Запуск через WebGL 2</a></nav></div>
+<svg viewBox="0 0 440 312" role="img" aria-label="Схема участка с карьером, эстакадой и каналом">
+<defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#396074"/></pattern></defs>
+<g transform="translate(0 60) skewY(-7)"><rect x="10" width="420" height="244" rx="14" fill="url(#grid)"/>
+<g fill="#4a413b" stroke="#ffb57d" stroke-width="2"><path d="M25 92L123 78 175 114 155 177 64 185 25 153Z"/><path d="M39 101L119 90 161 118 143 164 70 172 39 147Z"/><path d="M52 112L117 103 146 122 131 153 75 158 52 140Z"/><path d="M67 121L113 116 130 127 120 142 81 145 67 134Z"/></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M45 37V68 M104 22V54 M159 35V66 M225 52V84 M295 37V69 M390 27V59" stroke="#85a6b1" stroke-width="6"/><path d="M26 42L104 22 225 52 310 33 410 25" stroke="#e1f3f6" stroke-width="13"/><path d="M214 50 Q310 53 340 115T412 174" stroke="#ffcb64" stroke-width="8"/><path d="M222 110L207 174" stroke="#aa9ce8" stroke-width="27"/><path d="M277 96L304 153 340 172" stroke="#ecb65c" stroke-width="16"/><path d="M46 224L258 219 408 196" stroke="#5dd8e9" stroke-width="9"/></g><g fill="#fff" stroke="#127d88" stroke-width="2"><circle cx="46" cy="224" r="6"/><circle cx="258" cy="219" r="6"/><circle cx="408" cy="196" r="6"/></g></g></svg></div>
+<h2 id="start">От примера к своему объекту</h2>
+<ol><li>Дождитесь загрузки глобуса. Справа откроется канал. Выберите <b>«Вода»</b> и сравните расход с примером ниже. Для работы на небольшом экране разверните окно.</li>
+<li>В дереве раскройте <b>«Временные метки» → «Эскизы на 180°»</b>. Щёлкните правой кнопкой по другому объекту и откройте «Свойства…». Подтвердите текущую правку кнопкой «ОК» до смены объекта.</li>
+<li>Для нового объекта выберите «Путь» или «Многоугольник». В разделе <b>«Модель»</b> выберите тип и задайте размеры. В «Вершинах» настройте привязку. В «Свойствах» задайте имя и цвет.</li>
+<li>Для отдельной копии откройте меню папки и выберите <b>«Сохранить как KML…»</b>. Параметры записываются в поле px_model. В других программах может быть виден только исходный путь или контур.</li></ol>
+<details><summary>Что делать, если глобус не открылся</summary><p>Обновите страницу с помощью Ctrl+F5. Если экран остался пустым, попробуйте <a href="./?editor=works&amp;gl">режим WebGL 2</a>. Для работы глобуса браузеру нужно аппаратное ускорение с поддержкой WebGPU или WebGL 2. <a href="#water">Калькуляторы ниже</a> работают без 3D и не меняют сцену.</p></details>
+<h2 id="models">Что рисовать на глобусе</h2><div class="cards">
+<article><h3>Мост и съезд</h3>Путь вдоль полотна. Высоты концов отсчитываются от земли. Задайте ширину и максимальный пролёт. Нулевой шаг отключает опоры. Съезд строится отдельно.</article>
+<article><h3>Карьер</h3>Многоугольник по верхней бровке. Первая вершина задаёт отметку. Если дно не помещается, уменьшите глубину или ширину берм.</article>
+<article><h3>Россыпь</h3>Путь вдоль струи. Задайте ширину песков, мощность на концах и содержание золота. Оценка массы не учитывает извлечение и категорию запасов.</article>
+<article><h3>Плотина и канал</h3>Для плотины проведите гребень, для канала — ось вниз по течению. Г/В означает горизонтальное заложение откоса на метр высоты. Расчёты находятся в разделе «Вода».</article></div>
+<p>Используйте до 256 вершин в пределах 20 км от первой точки. Подъём модели для просмотра оставляет исходный рельеф без изменений. Участок синтетический, все размеры учебные.</p>
+<h2 id="water">Проверьте расчёт на странице</h2>
+<p>Канал шириной 4 м с вертикальными стенками при глубине 2 м, уклоне 2,5 ‰ и n = 0,025 даёт <b>16 м³/с</b>. Выберите «Найти глубину» для обратной задачи. Для водослива контрольный расход равен <b>128 м³/с</b>.</p>
+<p>Только предварительная оценка без подпора, затопления водослива и прохождения паводка. Коэффициенты для реального объекта подбираются отдельно. Этих расчётов недостаточно для проверки безопасности сооружений.</p>
+<article><h2>Открытый канал</h2>Равномерное течение по Маннингу · СИ<br>
+<select id="mode" aria-label="Режим"><option>Найти расход</option><option>Найти глубину</option></select>
+<section id="channel"></section>
+<svg viewBox="0 0 640 180" aria-label="Поперечное сечение канала"><path id="water" fill="#70ccec"/><path id="bed" stroke="#715641" fill="none" stroke-width="4"/><text id="depth" x="320" y="174" text-anchor="middle" fill="#183346"></text></svg>
+<output id="result"></output><small>Откосы задаются в метрах по горизонтали на 1 м высоты. Ноль означает вертикальную стенку. Уклон вводится в промилле.</small></article>
+<article><h2>Свободный перелив</h2><section id="dam"></section><output id="spill"></output><small>Q = C · L · H<sup>1,5</sup>. Полный напор над гребнем включает скоростной напор. Коэффициент выбирается для конкретного водослива в СИ.</small></article>
+<script>
+const el=id=>document.getElementById(id)
+function fields(target,list){
+el(target).innerHTML=list.map(([id,label,v])=>'<label>'+label+'<input type="number" step="any" min="0" required id="'+id+'" value="'+v+'"></label>').join('')
+}
+fields('channel',[['b','Дно, м',4],['a','Левый откос',0],['c','Правый откос',0],['h','Высота борта, м',4],['i','Уклон дна, ‰',2.5],['n','Шероховатость n',0.025],['y','Глубина, м',2],['q','Расход, м³/с',16]])
+fields('dam',[['l','Эффективная длина, м',10],['head','Полный напор, м',4],['k','C, м½/с',1.6]])
+const val=id=>el(id).valueAsNumber, fmt=x=>x.toLocaleString('ru-RU',{maximumFractionDigits:4})
+function update(){
+const [l,H,k]=['l','head','k'].map(val),Q=l*k*H**1.5
+el('spill').textContent=l>0&&H>=0&&k>0&&Number.isFinite(Q)?fmt(Q)+' м³/с':'Проверьте длину, напор и коэффициент.'
+const inv=el('mode').selectedIndex===1
+el('q').parentElement.hidden=!inv;el('y').parentElement.hidden=inv
+const [b,a,c,h,i,n,q]=['b','a','c','h','i','n','q'].map(val)
+let y=val('y')
+const area=d=>d*(b+(a+c)*d/2),speed=d=>(area(d)/(b+d*(Math.hypot(1,a)+Math.hypot(1,c))))**(2/3)*Math.sqrt(i/1000)/n,flow=d=>area(d)*speed(d)
+const msg=t=>el('result').textContent=t
+el('bed').setAttribute('d','');el('water').setAttribute('d','');el('depth').textContent=''
+if(!(b>0&&a>=0&&c>=0&&h>0&&i>0&&n>0&&Number.isFinite(flow(h))&&flow(h)>0))return msg('Проверьте сечение, уклон и шероховатость.')
+const scale=Math.min(560/(b+(a+c)*h),130/h),x=320-(b+(c-a)*h)*scale/2,r=x+b*scale
+const line=d=>'M'+(x-a*d*scale)+' '+(148-d*scale)+' L'+x+' 148 L'+r+' 148 L'+(r+c*d*scale)+' '+(148-d*scale)
+el('bed').setAttribute('d',line(h))
+if(inv?!(q>0&&q<=flow(h)):!(y>0&&y<=h))return msg('Задайте положительное значение в пределах бортов. Расход до бровки '+fmt(flow(h))+' м³/с.')
+if(inv){let lo=0,hi=h;for(let j=0;j<64;j++){const m=(lo+hi)/2;if(flow(m)<q)lo=m;else hi=m}y=hi}
+el('water').setAttribute('d',line(y)+' Z');el('depth').textContent='Глубина '+fmt(y)+' м'
+msg([fmt(flow(y))+' м³/с',fmt(speed(y))+' м/с',fmt(area(y))+' м²','Fr '+fmt(speed(y)/Math.sqrt(9.80665*area(y)/(b+(a+c)*y))),'до бровки '+fmt(h-y)+' м'].join('　·　'))
+}
+document.addEventListener('input',update);update()
+</script>
+
+<footer><a href="./?editor=works">Открыть участок на глобусе</a> · <a href="https://github.com/Valery35/planetx-lite">Исходный код</a> · <a href="https://www.hec.usace.army.mil/confluence/hmsdocs/hmstrm/reservoir-modeling/reservoir-modeling-concepts-and-equations/spillways">Водосливы в HEC-HMS</a></footer>
+</main></body></html>

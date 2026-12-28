@@ -2930,3 +2930,70 @@ Dimensions on map	Размеры на карте
 Set next edge	Задать следующее ребро
 Length and bearing	Длина и азимут
 RustGIS is reading this layer in parts. Choose Load All Features in RustGIS to show it on the globe.	RustGIS читает слой по частям. Чтобы показать его на глобусе, загрузите все объекты слоя в RustGIS (Load All Features).
+Check the outline, bends and dimensions.	Проверьте контур, повороты и размеры.
+The benches do not fit. Reduce the depth or berm width.	Уступы не помещаются. Уменьшите глубину или ширину бермы.
+Use a local site within 20 km of the first vertex.	Все точки должны быть в пределах 20 км от первой вершины.
+Increase pier spacing or set it to zero.	Увеличьте шаг опор или задайте ноль.
+Draw the axis from start to end. Heights are relative to the terrain at each end.	Проведите ось от начала к концу. Высоты отсчитываются от земли на каждом конце.
+Draw the crest. Height is measured above the highest axis vertex.	Проведите гребень. Высота отсчитывается от самой высокой вершины оси.
+Draw the upper rim. The first vertex sets its elevation.	Обведите верхнюю бровку. Первая вершина задаёт её отметку.
+Draw the pay streak axis. Thickness varies linearly along it.	Проведите ось струи россыпи. Мощность меняется линейно вдоль оси.
+Draw downstream. The bed descends from the first bank elevation.	Рисуйте вниз по течению. Дно понижается от начального сечения.
+Crest width, m	Ширина гребня, м
+Bed width, m	Ширина по дну, м
+Deck width, m	Ширина полотна, м
+Pay width, m	Ширина песков, м
+Start height, m	Высота в начале, м
+Crest rise, m	Превышение гребня, м
+Pit depth, m	Глубина карьера, м
+Start thickness, m	Мощность в начале, м
+Bank height, m	Высота борта, м
+End height, m	Высота в конце, м
+End thickness, m	Мощность в конце, м
+Deck thickness, m	Толщина пролётного строения, м
+Max span, m (0 disables piers)	Макс. пролёт, м (0 без опор)
+Batter H/V	Заложение откоса Г/В
+Left H/V	Левый откос Г/В
+Right H/V	Правый откос Г/В
+Bench count	Число уступов
+Berm width, m	Ширина бермы, м
+Overburden, m	Мощность торфов, м
+Gold grade, g/m³	Содержание золота, г/м³
+Bed slope, ‰	Уклон дна, ‰
+Lift model for viewing	Приподнять для просмотра
+Display only. Terrain stays unchanged.	Только для показа. Рельеф не меняется.
+Axis length, m	Длина оси, м
+Bench height, m	Высота уступа, м
+Inset to floor, m	Отступ до дна, м
+Floor area, m²	Площадь дна, м²
+Equal span, m	Длина пролёта, м
+Pay volume, m³	Объём песков, м³
+Contained gold, kg	Масса золота, кг
+Axis estimate at uniform grade. No recovery or reserve classification.	Оценка по оси при постоянном содержании, без учёта извлечения и категории запасов.
+Free overflow	Свободный перелив
+Uniform flow · Manning	Равномерное течение по Маннингу
+Find flow	Найти расход
+Find depth	Найти глубину
+Manning n	Шероховатость n
+Target flow, m³/s	Заданный расход, м³/с
+Water depth, m	Глубина воды, м
+Effective length, m	Эффективная длина, м
+Energy head, m	Полный напор, м
+Coefficient C, m½/s	Коэффициент C, м½/с
+Flow, m³/s	Расход, м³/с
+Normal depth, m	Нормальная глубина, м
+Area, m²	Площадь сечения, м²
+Mean velocity, m/s	Средняя скорость, м/с
+Froude number	Число Фруда
+Freeboard, m	Запас до бровки, м
+Bankfull flow, m³/s	Расход до бровки, м³/с
+Enter a positive value within the banks.	Задайте положительное значение без выхода воды за бровку.
+Set a positive slope and roughness.	Уклон и шероховатость должны быть положительными.
+Enter SI coefficient and effective length within the axis.	Задайте коэффициент в СИ и эффективную длину в пределах оси.
+Preliminary only. No backwater, submergence or flood routing.	Предварительно. Без подпора, затопления водослива и расчёта прохождения паводка.
+Bridge / ramp	Мост / съезд
+Embankment dam	Грунтовая плотина
+Open pit	Карьер
+Gold placer	Золотая россыпь
+Open channel	Открытый канал
+Vertices	Вершины

@@ -78,11 +78,16 @@ pub enum Action {
     Measure(Place),
 }
 
+// Вкладка хранится отдельно от истории редактирования геометрии.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Page { Model, Nodes, Water, Style }
+
 /// Инструмент: точки, окно и вершины на глобусе.
 pub struct Tool {
     trace: Option<egui::Pos2>,
     start_shape: Option<Ruler>,
     snap_radius: f64,
+    page: Page,
     solid_model: solid::Model,
     precision: precision::Precision,
     history: precision::History,
@@ -221,6 +226,7 @@ impl Tool {
             trace: None,
             start_shape: None,
             snap_radius: 0.,
+            page: Page::Model,
             solid_model: solid::Model::default(),
             precision: precision::Precision::default(),
             history: precision::History::default(),
@@ -378,9 +384,7 @@ impl Tool {
                 match self.purpose {
                     Purpose::Ruler => action = self.ruler_body(ui, lang, names, heights),
                     _ => {
-                        egui::ScrollArea::vertical()
-                            .max_height((ctx.content_rect().height()-130.).max(160.))
-                            .show(ui, |ui| action = self.place_body(ui, lang, names));
+                        action = self.place_body(ui, lang, names);
                     }
                 }
             });
@@ -517,58 +521,92 @@ impl Tool {
             self.tabs(ui, lang, &PLACE_MODES, names);
             ui.separator();
         }
-        ui.label(egui::RichText::new(self.hint(lang)).weak());
-        if !self.fixed && self.props.as_ref().is_none_or(|p| p.tour_keys.is_none()) {
-            ui.horizontal(|ui| {
-                ui.label(tr(lang, "Snap to places and layers, m"));
-                ui.add(egui::DragValue::new(&mut self.snap_radius).speed(0.1).range(0.0..=1000.))
-                    .on_hover_text(tr(lang,"Vertices, intersections and edges. 0 disables snapping."));
+        let editable = !self.fixed && self.props.as_ref().is_none_or(|p| p.tour_keys.is_none());
+        let models = editable && !self.solid_on;
+        if models { self.solid_model.sync_kind(&self.ruler); }
+        if !editable { self.page = Page::Style; }
+        else if !models && matches!(self.page, Page::Model | Page::Water) { self.page = Page::Nodes; }
+        else if self.page == Page::Water && !self.solid_model.water() { self.page = Page::Model; }
+        if editable {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                for (page, label, show) in [
+                    (Page::Model, "Model", models),
+                    (Page::Nodes, "Vertices", true),
+                    (Page::Water, "Water", models && self.solid_model.water()),
+                    (Page::Style, "Properties", true),
+                ] {
+                    if show { ui.selectable_value(&mut self.page, page, tr(lang, label)); }
+                }
             });
-            if self.precision.show(ui, lang, &mut self.ruler, self.purpose == Purpose::Place) {
-                self.reset_name(lang, names);
-            }
-            if self.purpose == Purpose::Place && self.precision.describe(ui, lang, &mut self.ruler, &mut self.solid_model) {
-                self.reset_name(lang, names);
-            }
-            if !self.solid_on {
-                self.solid_model.ui(ui, lang, &self.ruler);
-            }
+            ui.separator();
         }
-        egui::Grid::new("planetx-place-rows").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-            ui.label(tr(lang, "Name"));
-            ui.add(egui::TextEdit::singleline(&mut self.name).hint_text(tr(lang, "Untitled")))
-                .on_hover_text(tr(lang, "Name in My Places and the label of the point on the globe."));
-            ui.end_row();
-            if matches!(self.purpose, Purpose::Edit(_)) {
-                ui.label(tr(lang, "Description"));
-                ui.add(egui::TextEdit::multiline(&mut self.description).desired_rows(3));
-                ui.end_row();
-            }
-            ui.label(tr(lang, "Color"));
-            ui.color_edit_button_srgba(&mut self.color)
-                .on_hover_text(tr(lang, "Colour of the line and outline. The fill of a polygon is the same colour, semi-transparent."));
-            ui.end_row();
-            if self.ruler.mode != Mode::Point {
-                ui.label(tr(lang, "Width"));
-                ui.add(egui::DragValue::new(&mut self.width).range(1.0..=10.0).speed(0.1).fixed_decimals(1))
-                    .on_hover_text(tr(lang, "Width of the line and outline in screen pixels. It does not depend on the scale."));
-                ui.end_row();
-            }
-            if matches!(self.ruler.mode, Mode::Polygon | Mode::Circle) && self.props.is_none() {
-                ui.label(tr(lang, "Fill"));
-                ui.checkbox(&mut self.fill, "");
-                ui.end_row();
+        let h = if self.purpose == Purpose::Place {
+            ui.ctx().content_rect().height() - 230.
+        } else { ui.available_height() - 46. };
+        egui::ScrollArea::vertical().id_salt(("px-page", self.page, self.solid_model.index))
+            .max_height(h.max(75.)).show(ui, |ui| {
+            match self.page {
+                Page::Model => {
+                    self.solid_model.ui(ui, lang, &self.ruler);
+                    if self.solid_model.index == 0 { ui.weak(self.hint(lang)); }
+                }
+                Page::Water => self.solid_model.water_ui(ui, lang, &self.ruler),
+                Page::Nodes => {
+                    ui.weak(self.hint(lang));
+                    ui.horizontal(|ui| {
+                        ui.label(tr(lang, "Snap to places and layers, m"));
+                        ui.add(egui::DragValue::new(&mut self.snap_radius).speed(0.1).range(0.0..=1000.))
+                            .on_hover_text(tr(lang,"Vertices, intersections and edges. 0 disables snapping."));
+                    });
+                    if self.precision.show(ui, lang, &mut self.ruler, self.purpose == Purpose::Place) {
+                        self.reset_name(lang, names);
+                    }
+                    if self.purpose == Purpose::Place && self.precision.describe(ui, lang, &mut self.ruler, &mut self.solid_model) {
+                        self.reset_name(lang, names);
+                    }
+                }
+                Page::Style => {
+                    egui::Grid::new("planetx-place-rows").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                        ui.label(tr(lang, "Name"));
+                        ui.add(egui::TextEdit::singleline(&mut self.name).hint_text(tr(lang, "Untitled")))
+                            .on_hover_text(tr(lang, "Name in My Places and the label of the point on the globe."));
+                        ui.end_row();
+                        if matches!(self.purpose, Purpose::Edit(_)) {
+                            ui.label(tr(lang, "Description"));
+                            ui.add(egui::TextEdit::multiline(&mut self.description).desired_rows(3));
+                            ui.end_row();
+                        }
+                        ui.label(tr(lang, "Color"));
+                        ui.color_edit_button_srgba(&mut self.color)
+                            .on_hover_text(tr(lang, "Colour of the line and outline. The fill of a polygon is the same colour, semi-transparent."));
+                        ui.end_row();
+                        if self.ruler.mode != Mode::Point {
+                            ui.label(tr(lang, "Width"));
+                            ui.add(egui::DragValue::new(&mut self.width).range(1.0..=10.0).speed(0.1).fixed_decimals(1))
+                                .on_hover_text(tr(lang, "Width of the line and outline in screen pixels. It does not depend on the scale."));
+                            ui.end_row();
+                        }
+                        if matches!(self.ruler.mode, Mode::Polygon | Mode::Circle) && self.props.is_none() {
+                            ui.label(tr(lang, "Fill"));
+                            ui.checkbox(&mut self.fill, "");
+                            ui.end_row();
+                        }
+                    });
+                    let current = self.current_view;
+                    if let Some(props) = &mut self.props {
+                        props.ui(ui, lang, current);
+                    }
+                }
             }
         });
-        let current = self.current_view;
-        if let Some(props) = &mut self.props {
-            props.ui(ui, lang, current);
-        }
+        ui.separator();
         let mut action = None;
         ui.horizontal(|ui| {
-            let can = self.ruler.figure(false).is_some();
+            let can = self.ruler.figure(false).is_some() && self.solid_model.section_ok(&self.ruler);
             let save = if matches!(self.purpose, Purpose::Edit(_)) { tr(lang, "OK") } else { tr(lang, "Save") };
-            if ui.add_enabled(can, egui::Button::new(save)).on_hover_text(tr(lang, "Write the object to My Places.")).clicked() || (can && std::mem::take(&mut self.save_request)) {
+            let requested = std::mem::take(&mut self.save_request);
+            if ui.add_enabled(can, egui::Button::new(save)).on_hover_text(tr(lang, "Write the object to My Places.")).clicked() || (can && requested) {
                 let place = self.place_of(self.description.clone());
                 match (&self.purpose, place) {
                     (Purpose::Edit(path), Some(place)) => {
