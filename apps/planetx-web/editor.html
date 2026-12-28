@@ -7,12 +7,13 @@
 <style>
 *{box-sizing:border-box}html{scroll-padding-top:1rem}body{margin:0;background:#f1f5f4;color:#163345;font:16px/1.55 system-ui,sans-serif}main,header{width:min(1100px,91vw);margin:auto}header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;padding:20px 0}a{color:#006c68;text-underline-offset:4px}header a{text-decoration:none}header strong{font-size:21px;letter-spacing:-.7px}em{color:#1dbca7;font-style:normal}.hero{background:#102434;color:white;border-radius:22px;padding:clamp(22px,4vw,48px);display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:center}.hero p{color:#cee1e9}.hero small{color:#88e6d5;text-transform:uppercase;letter-spacing:1.8px;font-weight:bold}.hero a{color:#89edd9}.hero .btn{display:inline-block;padding:12px 18px;background:#80ecd4;color:#0b3031;border-radius:9px;font-weight:700;text-decoration:none}.hero svg{width:100%;height:auto}.hero a:hover,.hero a:focus-visible{color:white;background:#176761}
 h1,h2,h3{line-height:1.15;letter-spacing:-.04em}h1{font-size:clamp(32px,4vw,52px);margin:14px 0}h2{font-size:clamp(25px,3vw,34px);margin:38px 0 15px}h3{margin:0 0 10px;font-size:21px}article{padding:24px;background:white;border-radius:15px;margin:12px 0}article h2{margin-top:0;font-size:23px}ol{padding-left:22px}li{margin:9px 0;padding-left:4px}.cards,section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,214px),1fr))}.cards article{margin:0;border-top:4px solid #269c8c}.cards article:nth-child(2){border-color:#ce8841}.cards article:nth-child(3){border-color:#b6923b}.cards article:last-child{border-color:#439cca}input,select{width:100%;padding:10px;font:inherit;border:1px solid #abc2cb;border-radius:7px;color:inherit;background:#f7fbfc}select{width:auto;margin:12px 0}label{font-size:14px}article svg{display:block;width:100%;height:175px;background:#eff8fc;border-radius:10px;margin:16px 0}output{display:block;font-weight:650;color:#00655f;font-size:19px;margin:12px 0}small,footer{color:#4b6170}footer{margin:36px 0}summary{cursor:pointer;font-weight:650}details{background:#e2edeb;border-radius:12px;padding:16px;margin:16px 0}a:hover{text-decoration:underline}@media(max-width:820px){.hero{grid-template-columns:1fr}.hero svg{max-height:210px}header nav{font-size:14px}article{padding:16px}}
+#plot{background:#102434;height:auto;max-height:490px;touch-action:none;cursor:pointer}#plot circle{cursor:grab}#bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}button{padding:10px 14px;font:inherit;border:0;background:#12675e;color:white;border-radius:8px;cursor:pointer}button:disabled{opacity:.5}#back{background:#425a6a}#dimensions{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
 </style></head>
 <body><header><a href="./"><strong>Planet<em>X</em> Lite</strong></a><nav><a href="#start">Первые шаги</a><a href="#models">Объекты</a><a href="#water">Гидравлика</a></nav></header>
 <main><div class="hero"><div><small>Учебный участок · 180°</small>
 <h1>Инженерный редактор на глобусе</h1>
 <p>Проложите ось моста, задайте уступы карьера или подберите глубину канала. Начните с шести готовых объектов по обе стороны 180-го меридиана.</p>
-<nav><a class="btn" href="./?editor=works">Открыть редактор →</a><a href="./?editor=works&amp;gl">Запуск через WebGL 2</a></nav></div>
+<nav><a class="btn" href="./?editor=works">Запустить 3D →</a><a href="#plan">План без 3D</a><a href="./?editor=works&amp;gl">Запуск через WebGL 2</a></nav></div>
 <svg viewBox="0 0 440 312" role="img" aria-label="Схема участка с карьером, эстакадой и каналом">
 <defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#396074"/></pattern></defs>
 <g transform="translate(0 60) skewY(-7)"><rect x="10" width="420" height="244" rx="14" fill="url(#grid)"/>
@@ -24,6 +25,103 @@ h1,h2,h3{line-height:1.15;letter-spacing:-.04em}h1{font-size:clamp(32px,4vw,52px
 <li>Для нового объекта выберите «Путь» или «Многоугольник». В разделе <b>«Модель»</b> выберите тип и задайте размеры. В «Вершинах» настройте привязку. В «Свойствах» задайте имя и цвет.</li>
 <li>Для отдельной копии откройте меню папки и выберите <b>«Сохранить как KML…»</b>. Параметры записываются в поле px_model. В других программах может быть виден только исходный путь или контур.</li></ol>
 <details><summary>Что делать, если глобус не открылся</summary><p>Обновите страницу с помощью Ctrl+F5. Если экран остался пустым, попробуйте <a href="./?editor=works&amp;gl">режим WebGL 2</a>. Для работы глобуса браузеру нужно аппаратное ускорение с поддержкой WebGPU или WebGL 2. <a href="#water">Калькуляторы ниже</a> работают без 3D и не меняют сцену.</p></details>
+<article id="plan"><h2>Редактор плана без 3D</h2>
+<p>Выберите объект и перетащите белые точки. Сетка через 25 м. Размеры задаются в метрах. Изменения хранятся до перезагрузки. Скачайте KML и откройте его в Lite для проверки в объёме. План схематический, расчёты ниже независимы.</p>
+<div id="bar"><select id="object" aria-label="Объект"></select><button id="back" disabled>Отменить</button><button id="download">Скачать KML</button></div>
+<svg id="plot" viewBox="-250 -165 500 360" aria-label="Учебный план, редактируемые вершины"></svg>
+<section id="dimensions"></section><output id="message"></output></article>
+<script>
+(()=>{
+const get=id=>document.getElementById(id),plot=get('plot'),pick=get('object'),undo=get('back')
+const doc=new DOMParser().parseFromString(`<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Эскизы на 180°</name>
+<Placemark><name>Эстакада</name><Style><LineStyle><color>ffddedff</color><width>2</width></LineStyle><PolyStyle><color>ffddedff</color></PolyStyle></Style><ExtendedData><Data name="px_model"><value>bridge|v1|17|30|3|44|1|1|3|3|0|0|1|0|0|0|0|0|0|0|0</value></Data></ExtendedData><LineString><extrude>1</extrude><altitudeMode>relativeToGround</altitudeMode><coordinates>179.998113547,0.000988142,14 179.998742364,0.000988142,14 179.999281351,0.000763564,14 179.999730507,0.000538987,14 -179.999550844,0.000538987,14 -179.999011858,0.000808480,14 -179.998293209,0.000808480,14</coordinates></LineString></Placemark>
+<Placemark><name>Съезд</name><Style><LineStyle><color>ff66deff</color><width>2</width></LineStyle><PolyStyle><color>ff66deff</color></PolyStyle></Style><ExtendedData><Data name="px_model"><value>bridge|v1|10|2|1.2|38|1|1|3|3|0|0|1|0|0|0|0|0|0|0|0</value></Data></ExtendedData><LineString><extrude>1</extrude><altitudeMode>relativeToGround</altitudeMode><coordinates>179.999730507,0.000538987,20 -179.999461013,0.000538987,20 -179.999128638,0.000413223,20 -179.998922027,0.000143730,20 -179.998832195,-0.000269493,20 -179.998293209,-0.000583902,20</coordinates></LineString></Placemark>
+<Placemark><name>Карьер</name><Style><LineStyle><color>ff40352a</color><width>2</width></LineStyle><PolyStyle><color>ff519dda</color></PolyStyle></Style><ExtendedData><Data name="px_model"><value>pit|v1|10|9|2|30|0.7|1|4|4|0|0|1|0|0|0|0|0|0|0|0</value></Data></ExtendedData><Polygon><extrude>1</extrude><altitudeMode>relativeToGround</altitudeMode><outerBoundaryIs><LinearRing><coordinates>179.998203378,0.000251527,28 179.998966942,0.000296443,28 179.999461013,-0.000044916,28 179.999461013,-0.000763564,28 179.998868128,-0.001033058,28 179.998203378,-0.000763564,28 179.998203378,0.000251527,28</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<Placemark><name>Плотина</name><Style><LineStyle><color>ffaac7dc</color><width>2</width></LineStyle><PolyStyle><color>ffaac7dc</color></PolyStyle></Style><ExtendedData><Data name="px_model"><value>dam|v1|9|9|2|30|1.5|1|3|3|0|0|1|0|0|0|0|0|10|4|1.6</value></Data></ExtendedData><LineString><extrude>1</extrude><altitudeMode>relativeToGround</altitudeMode><coordinates>179.999793388,-0.000916277,16 179.999874236,-0.000341358,16 -179.999955084,0.000233561,16</coordinates></LineString></Placemark>
+<Placemark><name>Россыпь</name><Style><LineStyle><color>ff25caff</color><width>2</width></LineStyle><PolyStyle><color>ff25caff</color></PolyStyle></Style><ExtendedData><Data name="px_model"><value>placer|v1|16|2|2|30|1|1|3|3|3|0.4|1|0|0|0|0|0|0|0|0</value></Data></ExtendedData><LineString><extrude>1</extrude><altitudeMode>relativeToGround</altitudeMode><coordinates>-179.999676608,0.000197628,6 -179.999505929,-0.000125764,6 -179.999523895,-0.000503054,6 -179.999146604,-0.000898311,6</coordinates></LineString></Placemark>
+<Placemark><name>Канал</name><Style><LineStyle><color>fffcd855</color><width>2</width></LineStyle><PolyStyle><color>fffcd855</color></PolyStyle></Style><ExtendedData><Data name="px_model"><value>channel|v1|4|9|2|30|0|0|3|3|0|0|1|2.5|0.025|2|0|0|0|0|0</value></Data></ExtendedData><LineString><extrude>1</extrude><altitudeMode>relativeToGround</altitudeMode><coordinates>179.998427955,-0.001284585,4 -179.999775422,-0.001284585,4 -179.998472871,-0.000925261,4</coordinates></LineString></Placemark>
+</Document></kml>`,'application/xml')
+const marks=[...doc.querySelectorAll('Placemark')],palette=['#dddfea','#ffb776','#da986a','#ab9aec','#efd463','#52d6ed']
+let objects=marks.map(m=>{
+ const [kind,version,...args]=m.querySelector('value').textContent.split('|')
+ const points=m.querySelector('coordinates').textContent.trim().split(/\s+/).map(v=>v.split(',').map(Number))
+ if(kind==='pit') points.pop()
+ pick.add(new Option(m.querySelector('name').textContent))
+ return {kind,a:[points[0][2],...args.map(Number)],p:points.map(([x,y])=>[Math.round(((x+360)%360-180)*111320),Math.round(y*111320)])}
+})
+const specs={
+ bridge:[[1,'Ширина'],[0,'Начальная высота'],[2,'Конечная высота'],[3,'Толщина'],[4,'Макс. пролёт']],
+ pit:[[0,'Глубина'],[7,'Число уступов'],[8,'Ширина бермы'],[5,'Откос Г/В']],
+ dam:[[1,'Гребень'],[0,'Высота'],[5,'Левый откос Г/В'],[6,'Правый откос Г/В']],
+ placer:[[1,'Ширина'],[0,'Мощность в начале'],[2,'Мощность в конце'],[9,'Торфа'],[10,'Золото, г/м³']],
+ channel:[[1,'Ширина дна'],[0,'Высота борта'],[5,'Левый откос Г/В'],[6,'Правый откос Г/В'],[12,'Уклон, ‰']]
+}
+let active=5,drag=null
+const stack=[],remember=()=>{stack.push(JSON.stringify([active,objects[active]]));if(stack.length>100)stack.shift()}
+function draw(){
+ let html='<defs><pattern id="cells" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#355469"/></pattern></defs><rect x="-250" y="-165" width="500" height="360" fill="url(#cells)"/>'
+ for(let i of [...objects.keys()].sort((a,b)=>(a===active)-(b===active))){
+  const {kind,p,a}=objects[i],pit=kind==='pit',pts=p.map(([x,y])=>[x,-y]).join(' ')
+  html+='<'+(pit?'polygon':'polyline')+' data-object="'+i+'" points="'+pts+'" fill="'+(pit?'#704836':'none')+'" stroke="'+palette[i]+'" opacity="'+(i===active?1:.72)+'" stroke-width="'+(pit?3:Math.min(40,Math.max(a[1],5)))+'" stroke-linecap="round" stroke-linejoin="round"/>'
+ }
+ let {p,kind}=objects[active]
+ p.forEach(([x,y],j)=>{html+='<circle data-point="'+j+'" cx="'+x+'" cy="'+(-y)+'" r="6" stroke="#127d88" stroke-width="1.5" fill="#fff"/>'})
+ plot.innerHTML=html
+ const invalid=objects.findIndex(o=>new Set(o.p.map(String)).size!==o.p.length)
+ get('download').disabled=invalid>=0
+ get('message').textContent=invalid>=0?'Совпали точки · '+pick.options[invalid].text:kind==='pit'?'Вершин · '+p.length:'Длина оси · '+p.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-p[i][0],y-p[i][1]),0).toFixed(1)+' м'
+ undo.disabled=!stack.length
+}
+function show(){
+ pick.selectedIndex=active
+ let {kind,a}=objects[active],box=get('dimensions')
+ box.replaceChildren()
+ for(let [i,title] of specs[kind]){
+  let label=document.createElement('label'),field=document.createElement('input')
+  label.textContent=title
+  Object.assign(field,{type:'number',required:true,value:a[i],step:i===7?1:'any',min:({0:kind==='bridge'?0:.01,1:.1,3:.01,7:1})[i]??0,max:({3:100,5:20,6:20,7:100,8:1000,10:100000,12:1000})[i]??5000})
+  field.onchange=()=>{if(!field.checkValidity()){field.value=a[i];return}remember();a[i]=field.valueAsNumber;draw()}
+  label.append(field);box.append(label)
+ }
+ draw()
+}
+pick.onchange=()=>{active=pick.selectedIndex;show()}
+undo.onclick=()=>{if(!stack.length)return;const [i,obj]=JSON.parse(stack.pop());objects[i]=obj;active=i;show()}
+plot.onpointerdown=e=>{
+ if(drag||e.button!==0)return
+ let {point,object}=e.target.dataset
+ if(object!==undefined){active=Number(object);show();return}
+ if(point===undefined)return
+ drag={id:e.pointerId,j:Number(point),i:active,old:objects[active].p[point]};plot.setPointerCapture(e.pointerId)
+}
+plot.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse())
+ objects[drag.i].p[drag.j]=[Math.max(-240,Math.min(240,Math.round(v.x))),Math.max(-185,Math.min(155,Math.round(-v.y)))]
+ draw()
+}
+plot.onpointerup=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ let p=objects[drag.i].p,j=drag.j,end=p[j]
+ p[j]=drag.old
+ if(String(end)!==String(drag.old)){remember();p[j]=end}
+ drag=null;draw()
+}
+plot.onlostpointercapture=()=>{if(drag){objects[drag.i].p[drag.j]=drag.old;drag=null;draw()}}
+get('download').onclick=()=>{
+ marks.forEach((m,i)=>{
+  const {kind,p,a}=objects[i]
+  m.querySelector('value').textContent=[kind,'v1',...a.slice(1)].join('|')
+  m.querySelector('coordinates').textContent=(kind==='pit'?[...p,p[0]]:p).map(([x,y])=>[(x/111320+(x>=0?-180:180)).toFixed(9),(y/111320).toFixed(9),a[0]].join(',')).join(' ')
+ })
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)],{type:'application/vnd.google-earth.kml+xml'}))
+ link.download='PlanetX-180.kml';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+show()
+})()
+</script>
 <h2 id="models">Что рисовать на глобусе</h2><div class="cards">
 <article><h3>Мост и съезд</h3>Путь вдоль полотна. Высоты концов отсчитываются от земли. Задайте ширину и максимальный пролёт. Нулевой шаг отключает опоры. Съезд строится отдельно.</article>
 <article><h3>Карьер</h3>Многоугольник по верхней бровке. Первая вершина задаёт отметку. Если дно не помещается, уменьшите глубину или ширину берм.</article>

@@ -40,7 +40,18 @@
   <canvas id="globe"></canvas>
   <div id="loading"><div class="ring"></div><div id="loading-text">PlanetX Lite</div></div>
   <pre id="report"></pre>
+  <div id="works-help" hidden style="position:fixed;top:20%;left:10%;right:10%;padding:24px;background:#102434;color:white;font:18px/1.5 system-ui;border-radius:16px">
+    Не удалось запустить 3D. Для глобуса нужен WebGPU или WebGL 2. Можно изменить размеры и вершины на плане и скачать KML.
+    <p><a style="color:#80ecd4" href="./editor.html#plan">Открыть редактор плана без 3D →</a></p>
+  </div>
   <script>
+    if (new URLSearchParams(location.search).get('editor') === 'works') {
+      const report = document.getElementById('report');
+      const help = document.getElementById('works-help');
+      new MutationObserver(() => {
+        if (report.textContent.startsWith('PlanetX Lite, ошибка')) help.hidden = false;
+      }).observe(report, {childList:true});
+    }
     // Подпись значка на языке браузера: русский или английский.
     document.getElementById('loading-text').textContent =
       (navigator.language || '').startsWith('ru') ? 'PlanetX Lite загружается…' : 'PlanetX Lite is loading…';
