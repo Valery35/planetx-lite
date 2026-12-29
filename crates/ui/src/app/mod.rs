@@ -1994,6 +1994,19 @@ impl LiteApp {
     fn globe_menu_choice(&mut self, ctx: &egui::Context, choice: crate::globemenu::Choice, point: Option<(f64, f64)>, place: Option<(Vec<usize>, String)>, now: f64) {
         use crate::globemenu::Choice;
         match choice {
+            Choice::Example(index, variant, angle) => {
+                if let Some((lat, lon)) = point.filter(|_| self.planet.earth) {
+                    let Some(folder) = crate::examples::folder(self.lang, (lat, lon), index, variant, angle) else {
+                        self.open_message = Some(tr(self.lang, "Choose a point between 85° S and 85° N").into());
+                        return;
+                    };
+                    let path = self.marks.insert(&[], scene::kml::Item::Folder(folder), marks::root_name(self.lang));
+                    self.player = None;
+                    self.marks_changed();
+                    self.tree_state.selected = Some(path);
+                    crate::input::fly(&mut self.nav, Pose::new(lat, lon, 780.0, 0.0, 35.0), now);
+                }
+            }
             Choice::CopyCoords(text) => {
                 ctx.copy_text(text.clone());
                 self.open_message = Some(trf(self.lang, "Copied: {number}", &[("number", &text)]));

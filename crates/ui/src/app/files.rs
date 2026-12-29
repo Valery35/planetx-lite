@@ -1130,6 +1130,38 @@ mod tests {
 
     #[test]
     #[allow(clippy::unwrap_used)]
+    fn works_examples_on_globe() {
+        for plugin in [false, true] {
+            let mut app = quiet_app();
+            if plugin {
+                app.edition = crate::Edition::RustPlanetX;
+            }
+            let ctx = eframe::egui::Context::default();
+            for index in [1, 2] {
+                let choice = crate::globemenu::Choice::Example(index, 16, 90);
+                app.globe_menu_choice(&ctx, choice, Some((70.0, 180.0)), None, 1.0);
+                assert!(app.places_dirty);
+                let path = app.tree_state.selected.as_ref().unwrap();
+                let folder = app.marks.folder(path).unwrap();
+                assert_eq!(folder.children.len(), 2);
+                let saved = crate::places::to_text(folder).unwrap();
+                let restored = crate::places::from_text(&saved).unwrap();
+                assert_eq!(restored.children.len(), 2);
+                for (before, after) in folder.children.iter().zip(&restored.children) {
+                    use scene::kml::Item;
+                    assert!(matches!((before, after), (Item::Place(a), Item::Place(b))
+                        if a.data == b.data && a.height == b.height && a.kind == b.kind
+                        && a.points.len() == b.points.len()
+                        && a.points.iter().zip(&b.points).all(|((y, x), (v, u))|
+                            (y - v).abs() < 1e-6 && (x - u).abs() < 1e-6)));
+                }
+            }
+            assert!(app.marks.folder(&[]).unwrap().children.len() >= 2);
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
     fn works_link_reopens_channel() {
         let mut app = quiet_app().with_works_example();
         assert_eq!(app.marks.temporary_count(), 1);

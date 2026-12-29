@@ -17,6 +17,7 @@ use crate::i18n::{Lang, tr};
 /// Что выбрали в меню.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Choice {
+    Example(usize, usize, i32),
     CopyCoords(String),
     RemoveVertex(usize),
     Finish,
@@ -227,6 +228,19 @@ impl GlobeMenu {
                         ui.separator();
                         if self.drawing.is_none() {
                             pick(ui, tr(lang, "Add placemark"), Choice::AddPlacemark);
+                            if self.earth {
+                                ui.menu_button(tr(lang, "Model examples"), |ui| {
+                                    let key = egui::Id::unique("planetx-examples");
+                                    let mut params = ui.data(|d| d.get_temp::<(usize,i32)>(key)).unwrap_or((1,0));
+                                    ui.add(egui::Slider::new(&mut params.0, 1..=16).text(tr(lang, "Variant")));
+                                    ui.add(egui::Slider::new(&mut params.1, -180..=180).text(tr(lang, "Clockwise, °")));
+                                    ui.data_mut(|d| d.insert_temp(key, params));
+                                    ui.separator();
+                                    for (index, name) in crate::examples::NAMES.iter().enumerate() {
+                                        pick(ui, tr(lang, name), Choice::Example(index,params.0,params.1));
+                                    }
+                                });
+                            }
                             pick(ui,tr(lang,"Edit a building copy"),Choice::CopyBuilding);
                             pick(ui, tr(lang, "Measure distance"), Choice::Measure);
                             ui.separator();

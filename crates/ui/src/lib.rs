@@ -66,6 +66,7 @@ pub mod i18n;
 pub mod identify;
 pub mod jaxa;
 pub mod globemenu;
+mod examples;
 pub mod input;
 pub mod labels;
 pub mod layers;
