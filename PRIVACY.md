@@ -38,7 +38,7 @@ header that identifies the application:
 - **Terrain Tiles (Amazon S3)** — elevation tiles.
 - **Nominatim (OpenStreetMap)** — place search; your search text is sent to
   this service.
-- **GitHub** — demo scenes and, on the web page, CJK fonts.
+- **GitHub** — demo scenes, the regional catalog index and, on the web page, CJK fonts. Regional search terms and view coordinates stay on the device. Opening a result contacts the linked site.
 
 These third parties process requests under their own privacy policies.
 A scene or a file opened by a link is loaded from the address you provide.
@@ -104,7 +104,7 @@ IP-адрес (неотъемлемая часть любого подключе
 - **Terrain Tiles (Amazon S3)** — тайлы рельефа.
 - **Nominatim (OpenStreetMap)** — поиск места; текст запроса уходит в этот
   сервис.
-- **GitHub** — демонстрационные сцены и, на странице, шрифты CJK.
+- **GitHub** — демонстрационные сцены, индекс региональных каталогов и, на странице, шрифты CJK. Поиск по индексу оставляет запрос и координаты вида на устройстве. При открытии результата браузер обращается к выбранному сайту.
 
 Эти сервисы обрабатывают запросы по своим политикам конфиденциальности.
 Сцена или файл по ссылке загружаются с адреса, который вы указали.

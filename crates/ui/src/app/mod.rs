@@ -492,6 +492,7 @@ pub struct LiteApp {
     calc_keys: Vec<TileKey>,
     /// Окно «Старые карты «Это Место»».
     etomesto: Option<crate::etomesto::EtomestoWindow>,
+    regional: crate::regional::Catalog,
     /// Модели живых объектов в видеокарте: строка и ключ по порядку.
     live_keys: Vec<(crate::live::Kind, String)>,
     /// Точки и подписи живых объектов.
@@ -1360,6 +1361,7 @@ impl LiteApp {
             sounding: None,
             calc_keys: Vec::new(),
             etomesto: None,
+            regional: crate::regional::Catalog::default(),
             paleo: None,
             planet: scene::planets::planet_by_key("earth"),
             earth_away: None,
@@ -2354,6 +2356,7 @@ impl LiteApp {
                     None => self.oam = Some(crate::oam::Oam::new(view, &request)),
                 }
             }
+            Choice::Regional => self.regional.open(&*self.loaders.request),
             Choice::Etomesto => {
                 if let Some((lat, lon)) = point {
                     let loaders = &self.loaders;
@@ -2760,10 +2763,13 @@ impl LiteApp {
                 Tool::Oam => Choice::Oam,
                 Tool::Rumsey => Choice::Rumsey,
                 Tool::Etomesto => Choice::Etomesto,
+                Tool::Regional => Choice::Regional,
             };
             let point = Some((self.nav.pose.lat, self.nav.pose.lon));
             self.globe_menu_choice(ctx, choice, point, None, now);
         }
+        let view = self.view_box();
+        self.regional.show(ctx, lang, view, &*self.loaders.request);
         // Окно «Снимки событий».
         let mut event_actions = Vec::new();
         self.events.window(ctx, lang, &mut event_actions);
@@ -5273,6 +5279,37 @@ fn extra_slot(extra: crate::layers::Extra) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{Snapshot, SnapshotTo, busiest, hides_windows, needs_models};
+
+    /// Команда окна «Добавить данные» проходит через общий обработчик глобуса.
+    #[test]
+    fn regional_catalog_opens_from_add_data() {
+        use super::quiet;
+        use crate::layers::{Action, Tool};
+        let index = serde_json::json!({
+            "version":1, "sources":[{"id":"s","url":"https://example.org/","name":"Source"}],
+            "items":[{"id":"r","source_id":"s","title":"Test sheet","region":"Ural","access":"record",
+                      "url":"https://example.org/report","topic":"geology","tokens":["test"]}]
+        });
+        let answers = std::rc::Rc::new(vec![(data::regional::URL.to_string(), index.to_string().into_bytes())]);
+        let mut app = quiet::app(answers);
+        app.lang = crate::i18n::Lang::RU;
+        let ctx = eframe::egui::Context::default();
+        app.apply_layers(vec![Action::Tool(Tool::Regional)], 0.0);
+        let mut shapes = Vec::new();
+        // Без видеокарты кадр глобуса завершается до показа окон.
+        // Вызываем тот же обработчик диалогов с очередью команд каталога.
+        for _ in 0..5 {
+            let input = eframe::egui::RawInput {
+                screen_rect: Some(eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, eframe::egui::vec2(1280.0, 900.0))),
+                ..Default::default()
+            };
+            let mut out = ctx.run_pass(input, |ctx| app.dialogs(ctx, 0.0));
+            out.textures_delta.clear();
+            shapes = out.shapes;
+        }
+        assert!(quiet::text_at(&shapes, "Test sheet").is_some());
+        assert!(quiet::text_at(&shapes, "Открыть карточку").is_some());
+    }
 
     /// Снимается кадр после запроса: панели, вернувшиеся на шаге ожидания,
     /// попадали в снимок и в кадры записи тура бледным следом.

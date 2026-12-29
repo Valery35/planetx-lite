@@ -35,6 +35,7 @@ pub mod edition;
 pub mod dots;
 mod observations;
 pub mod etomesto;
+pub mod regional;
 pub mod events;
 pub mod export;
 pub mod fieldmap;

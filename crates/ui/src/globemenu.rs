@@ -73,6 +73,8 @@ pub enum Choice {
     Jaxa,
     /// «Старые карты «Это Место»…».
     Etomesto,
+    /// Поиск в региональных каталогах.
+    Regional,
     /// «Исторические карты Рамсея…».
     Rumsey,
     /// «Космоснимки…».
@@ -313,6 +315,7 @@ impl GlobeMenu {
                             if self.earth {
                                 pick(ui, tr(lang, "Satellite images…"), Choice::Sentinel);
                                 pick(ui, tr(lang, "Lidar point clouds"), Choice::Lidar);
+                                pick(ui, tr(lang, "Regional catalogs…"), Choice::Regional);
                                 // Карты Рамсея (IIIF), «Это место» и поиск
                                 // OpenAerialMap не отдают данные странице,
                                 // у неё этих пунктов нет.

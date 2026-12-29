@@ -315,7 +315,22 @@ other when the sun is on in View properties.
 
 The rows of the catalog section Archive and survey open their windows:
 satellite images, terrain changes, recognition, lidar, OpenAerialMap,
-Rumsey maps and Eto Mesto.
+Rumsey maps, Eto Mesto and Regional catalogs.
+
+In Add data, open Regional catalogs. Search by place, author, report number
+or map sheet, for example Krasnoufimsk or O-40-XXXIV. Choose a topic
+and access type. Enter 200000 for a scale of 1:200,000. A year filter
+includes imagery periods and excludes undated records.
+
+Only places in the current view uses known location points. Map coverage
+can differ. Links open a file, catalog record or provider site in the browser.
+Opening a link does not overlay the image on the globe.
+
+The first visit loads the [GitHub index](https://raw.githubusercontent.com/Valery35/planetx-terrain/main/catalogs/search.json).
+Search runs on your device. Refresh index checks for updates. If the request
+fails, the last successful copy stays available for this session.
+On first opening offline, the built-in index is available.
+Following external links requires a connection.
 
 In the browser or desktop app, right-click the globe and open site
 analysis. Choose Changes of the terrain to compare two years from

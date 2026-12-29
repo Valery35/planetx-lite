@@ -101,6 +101,7 @@ pub mod deposits;
 pub mod drillholes;
 pub mod ephemeris;
 pub mod etomesto;
+pub mod regional;
 pub mod events;
 pub mod faults;
 pub mod fieldmap;

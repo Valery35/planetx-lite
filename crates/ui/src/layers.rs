@@ -813,10 +813,11 @@ pub enum Tool {
     Oam,
     Rumsey,
     Etomesto,
+    Regional,
 }
 
 /// Строки-окна по порядку `TOOLS` модуля.
-pub const TOOLS: [Tool; 7] = [Tool::Changes, Tool::Recognize, Tool::Sentinel, Tool::Lidar, Tool::Oam, Tool::Rumsey, Tool::Etomesto];
+pub const TOOLS: [Tool; 8] = [Tool::Changes, Tool::Recognize, Tool::Sentinel, Tool::Lidar, Tool::Oam, Tool::Rumsey, Tool::Etomesto, Tool::Regional];
 
 impl Tool {
     fn key(self) -> &'static str {
@@ -827,6 +828,7 @@ impl Tool {
             Tool::Lidar => "tool:lidar",
             Tool::Oam => "tool:oam",
             Tool::Rumsey => "tool:rumsey",
+            Tool::Regional => "tool:regional",
             Tool::Etomesto => "tool:etomesto",
         }
     }
@@ -840,6 +842,7 @@ impl Tool {
             Tool::Lidar => ("Lidar point clouds", "Tiles of IGN LiDAR HD point clouds in France and USGS 3DEP in the USA at the view point, points on the globe."),
             Tool::Oam => ("OpenAerialMap imagery", "Open drone and aircraft images in the view frame, newest first, with the pixel, the file size and the license of the image."),
             Tool::Rumsey => ("Rumsey historical maps", "Maps of the David Rumsey collection at the view point, georeferenced by Stanford control points, with the year of the map."),
+            Tool::Regional => ("Regional catalogs", "Search maps, forestry documents and historical imagery by place, year or map sheet."),
             Tool::Etomesto => ("Eto Mesto old maps", "The catalog of old maps of the etomesto.com site at the view point. A map opens as a page of the site in the browser."),
         }
     }
@@ -922,6 +925,7 @@ impl Item {
             Item::Tool(Tool::Lidar) => "IGN, USGS 3DEP",
             Item::Tool(Tool::Oam) => "OpenAerialMap",
             Item::Tool(Tool::Rumsey) => "David Rumsey Map Collection",
+            Item::Tool(Tool::Regional) => "PlanetX terrain",
             Item::Tool(Tool::Etomesto) => "etomesto.com",
             Item::Extra(Extra::Plugged(n)) => crate::registry::get(n).map_or("", |e| e.source()),
             Item::Extra(Extra::Cutaway) => "PREM, CRUST1.0, Slab2",
@@ -1298,6 +1302,14 @@ fn click(item: Item, state: &State<'_>, out: &mut Vec<Action>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn regional_catalog_is_listed_in_archive() {
+        let row = Item::Tool(Tool::Regional);
+        assert!(items().contains(&row));
+        assert_eq!(row.category(), Category::Archive);
+        assert_eq!(row.name(Lang::RU), "Региональные каталоги");
+    }
 
     /// Строка подложки Google в русском каталоге подписывалась группой
     /// «With a warning» без перевода.

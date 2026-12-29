@@ -3008,3 +3008,24 @@ Benched pit	Карьер с уступами
 Variant	Вариант
 Clockwise, °	По часовой стрелке, °
 Choose a point between 85° S and 85° N	Выберите точку между 85° ю. ш. и 85° с. ш.
+Regional catalogs	Региональные каталоги
+Regional catalogs…	Региональные каталоги…
+Search maps, forestry documents and historical imagery by place, year or map sheet.	Поиск карт, лесоустроительных документов и архивных снимков по месту, году или номеру листа.
+All topics	Все темы
+Forestry	Лесоустройство
+Historical aerial imagery	Архивная аэросъемка
+Topographic maps	Топографические карты
+Administrative boundaries	Административные границы
+All access types	Все способы доступа
+Open file	Открыть файл
+Open record	Открыть карточку
+Open provider	Сайт поставщика
+Refresh index	Обновить индекс
+Unable to load the catalog.	Не удалось загрузить каталог.
+Update failed. Showing the previous catalog.	Не удалось обновить индекс. Показана предыдущая копия.
+Place, title, author, report number or map sheet	Место, название, автор, номер отчета или лист карты
+Only places in the current view	Только места в пределах вида
+Uses known place points only. Map coverage may differ.	Поиск учитывает только известные точки мест. Охват карты может отличаться.
+Materials found: {count}	Найдено материалов: {count}
+Update failed. Using the built-in index.	Обновление не удалось. Показан встроенный индекс.
+Using the built-in index while updating.	До завершения обновления показан встроенный индекс.
