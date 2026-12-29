@@ -1156,7 +1156,7 @@ mod tests {
                             (y - v).abs() < 1e-6 && (x - u).abs() < 1e-6)));
                 }
             }
-            assert!(app.marks.folder(&[]).unwrap().children.len() >= 2);
+            assert!(app.marks.tree.as_ref().unwrap().children.len() >= 2);
         }
     }
 
