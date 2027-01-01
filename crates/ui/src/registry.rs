@@ -113,6 +113,9 @@ pub trait Entry: Sync {
 
 /// Состояние включённого слоя.
 pub trait Layer {
+    fn atmosphere(&mut self, _: &egui::Context, _: Lang, _: bool) -> Option<(String, Vec<u8>)> {
+        None
+    }
     /// Шаг кадра: загрузка, движение.
     fn step(&mut self, cx: &Ctx<'_>) -> Stepped;
     /// Картинка тайлов над картами, без неё - None.
@@ -213,6 +216,24 @@ pub static ALL: &[&dyn Entry] = &[
     &crate::weather::ENTRIES[3],
     #[cfg(feature = "live")]
     &crate::weather::ENTRIES[4],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[0],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[1],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[2],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[3],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[4],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[5],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[6],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[7],
+    #[cfg(feature = "live")]
+    &crate::geosfp::ENTRIES[8],
     #[cfg(feature = "earth")]
     &crate::jaxa::ENTRIES[0],
     #[cfg(feature = "earth")]

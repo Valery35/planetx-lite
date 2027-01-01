@@ -545,6 +545,34 @@ impl LiteApp {
         if self.plugged.is_empty() {
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        let linked = self.rustgis.as_ref().is_some_and(|s| s.connected);
+        #[cfg(target_arch = "wasm32")]
+        let linked = false;
+        let exports: Vec<_> = self
+            .plugged
+            .values_mut()
+            .filter_map(|l| l.atmosphere(ctx, self.lang, linked))
+            .collect();
+        for (name, bytes) in exports {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(sync) = self.rustgis.as_ref().filter(|s| s.connected) {
+                match self.write_result(
+                    &crate::analysis::file_name(&name, crate::pointcalc::clock_now()),
+                    &bytes,
+                ) {
+                    Ok(path) => {
+                        sync.link
+                            .ask(crate::rustgislink::Ask::AddRaster { name, path });
+                    }
+                    Err(e) => self.open_message = Some(e),
+                }
+                continue;
+            }
+            if let Err(e) = crate::export::save_bytes(&name, ("GeoTIFF", "tif"), &bytes) {
+                self.open_message = Some(e)
+            }
+        }
         let moment = match self.timebar.window() {
             Some((_, hi)) if hi.is_finite() => Some(hi),
             _ => None,

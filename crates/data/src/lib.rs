@@ -196,5 +196,6 @@ pub mod volumes;
 pub mod warp;
 pub mod watermask;
 pub mod wayback;
+pub mod geosfp;
 pub mod weather;
 pub mod wikipedia;

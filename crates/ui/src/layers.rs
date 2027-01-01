@@ -676,6 +676,7 @@ pub enum Category {
     Fire,
     Water,
     Weather,
+    Geos,
     Gases,
     Life,
     Sky,
@@ -702,7 +703,7 @@ const GIBS_SEARCH: usize = 3;
 /// категории.
 const SECTIONS: [(&str, &str, &[Category]); 7] = [
     ("Basis", "Base maps, local data, the vector map, transparent map overlays and Wikipedia articles.", &[Category::Base, Category::Local, Category::Map, Category::Tiles, Category::Wiki]),
-    ("Earth now", "Weather, NASA imagery and maps by days - fire, water, air, life, and soils.", &[Category::Weather, Category::Fire, Category::Water, Category::Gases, Category::Life, Category::Soil, Category::Gibs]),
+    ("Earth now", "Weather, NASA imagery and maps by days - fire, water, air, life, and soils.", &[Category::Weather, Category::Geos, Category::Fire, Category::Water, Category::Gases, Category::Life, Category::Soil, Category::Gibs]),
     ("Archive and survey", "", &[Category::Archive]),
     ("Inside the Earth", "", &[Category::Depths]),
     ("Sky", "The sun, stars, the atmosphere and artificial satellites.", &[Category::Sky, Category::Satellites]),
@@ -1045,6 +1046,7 @@ impl Catalog {
             (Category::Map, tr(lang, "Map"), tr(lang, "The OpenFreeMap vector base and the coordinate grid.")),
             (Category::Fire, tr(lang, "Planet of Fire"), tr(lang, "Fire spots, smoke, aerosol and carbon monoxide of fires and industry from NASA data.")),
             (Category::Water, tr(lang, "Planet of Water"), tr(lang, "Precipitation, soil moisture, snow, ice, water vapor, chlorophyll, salinity and floods from NASA data, currents from NOAA data.")),
+            (Category::Geos, tr(lang, crate::geosfp::TITLE), tr(lang, crate::geosfp::TIP)),
             (Category::Weather, tr(lang, "Weather"), tr(lang, "NOAA GFS forecast fields by the time slider, the aurora forecast and the surface temperature of land and sea.")),
             (Category::Gases, tr(lang, "Planet of Air"), tr(lang, "Nitrogen dioxide, sulfur dioxide, methane, carbon dioxide and ozone from NASA data.")),
             (Category::Life, tr(lang, "Land and Life"), tr(lang, "Vegetation, dust, night lights and land cover types from NASA data.")),

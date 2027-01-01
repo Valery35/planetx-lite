@@ -257,17 +257,22 @@ pub fn read_grib(bytes: Vec<u8>, field: &Field, run: f64, hour: u32) -> Option<G
 
 /// Значение поля в точке, билинейно, долгота по кругу.
 pub fn sample(grid: &Grid, lat: f64, lon: f64) -> f64 {
+    rectangular_sample(grid, lat, lon, grid.step)
+}
+
+fn rectangular_sample(grid: &Grid, lat: f64, lon: f64, dx: f64) -> f64 {
     let (rows, cols) = (grid.rows, grid.cols);
     if rows < 2 || cols == 0 {
         return f64::NAN;
     }
     let y = ((grid.north - lat) / grid.step).clamp(0.0, rows as f64 - 1.0);
-    let x = ((lon - grid.west) / grid.step).rem_euclid(cols as f64);
+    let x = ((lon - grid.west) / dx).rem_euclid(cols as f64);
     let y0 = (y.floor() as usize).min(rows - 2);
     let x0 = (x.floor() as usize) % cols;
     let x1 = (x0 + 1) % cols;
     let (fy, fx) = (y - y0 as f64, x - x.floor());
-    let at = |r: usize, c: usize| f64::from(grid.values.get(r * cols + c).copied().unwrap_or(f32::NAN));
+    let at =
+        |r: usize, c: usize| f64::from(grid.values.get(r * cols + c).copied().unwrap_or(f32::NAN));
     let top = at(y0, x0) * (1.0 - fx) + at(y0, x1) * fx;
     let bottom = at(y0 + 1, x0) * (1.0 - fx) + at(y0 + 1, x1) * fx;
     top * (1.0 - fy) + bottom * fy
@@ -377,20 +382,40 @@ pub fn colorize(field: &Field, value: f64) -> [u8; 4] {
 /// Картинка тайла (z, x, y), 256 × 256 RGBA с премноженной альфой, None -
 /// тайл пуст.
 pub fn tile_rgba(field: &Field, grid: &Grid, key: (u32, u32, u32)) -> Option<Vec<u8>> {
+    rectangular_tile(field, grid, key, grid.step, OPACITY)
+}
+
+/// Разный шаг по широте и долготе у сеток GEOS-FP.
+pub fn rectangular_tile(
+    field: &Field,
+    grid: &Grid,
+    key: (u32, u32, u32),
+    dx: f64,
+    opacity: f64,
+) -> Option<Vec<u8>> {
     let (z, x, y) = key;
     let n = f64::from(1u32 << z.min(30));
     let mut out = vec![0u8; 256 * 256 * 4];
     let mut any = false;
     for r in 0..256usize {
-        let lat = (std::f64::consts::PI * (1.0 - 2.0 * (f64::from(y) + (r as f64 + 0.5) / 256.0) / n)).sinh().atan().to_degrees();
+        let lat = (std::f64::consts::PI
+            * (1.0 - 2.0 * (f64::from(y) + (r as f64 + 0.5) / 256.0) / n))
+            .sinh()
+            .atan()
+            .to_degrees();
         for c in 0..256usize {
             let lon = (f64::from(x) + (c as f64 + 0.5) / 256.0) / n * 360.0 - 180.0;
-            let p = colorize(field, sample(grid, lat, lon));
-            let alpha = f64::from(p[3]) * OPACITY;
+            let p = colorize(field, rectangular_sample(grid, lat, lon, dx));
+            let alpha = f64::from(p[3]) * opacity;
             if alpha > 0.0 {
                 any = true;
                 let dim = |v: u8| (f64::from(v) * alpha / 255.0).round() as u8;
-                out[(r * 256 + c) * 4..(r * 256 + c) * 4 + 4].copy_from_slice(&[dim(p[0]), dim(p[1]), dim(p[2]), alpha.round() as u8]);
+                out[(r * 256 + c) * 4..(r * 256 + c) * 4 + 4].copy_from_slice(&[
+                    dim(p[0]),
+                    dim(p[1]),
+                    dim(p[2]),
+                    alpha.round() as u8,
+                ]);
             }
         }
     }

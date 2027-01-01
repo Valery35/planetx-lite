@@ -3008,3 +3008,25 @@ Benched pit	Карьер с уступами
 Variant	Вариант
 Clockwise, °	По часовой стрелке, °
 Choose a point between 85° S and 85° N	Выберите точку между 85° ю. ш. и 85° с. ш.
+Mineral dust, GEOS-FP	Минеральная пыль, GEOS-FP
+Sea salt, GEOS-FP	Морская соль, GEOS-FP
+Total aerosols, GEOS-FP	Все аэрозоли, GEOS-FP
+Black carbon, GEOS-FP	Чёрный углерод, GEOS-FP
+Organic carbon, GEOS-FP	Органический углерод, GEOS-FP
+Sulfates, GEOS-FP	Сульфаты, GEOS-FP
+Nitrates, GEOS-FP	Нитраты, GEOS-FP
+Column water vapor, GEOS-FP	Водяной пар, GEOS-FP
+Precipitation rate, GEOS-FP	Осадки, GEOS-FP
+NASA GEOS-FP atmosphere	Атмосфера NASA GEOS-FP
+Select a date or animate a period in the last 30 days or the five-day forecast. Times are UTC.	Выберите дату или запустите анимацию за период из последних 30 суток или пятисуточного прогноза. Время указано в UTC.
+Five-day forecast	Прогноз на 5 суток
+Forecast run	Запуск модели
+First frame	Первый кадр
+Last frame	Последний кадр
+Frame time	Время кадра
+Frames per second	Кадров в секунду
+Play	Пуск
+Retry	Повторить
+Save GeoTIFF	Сохранить GeoTIFF
+Add raster to RustGIS	Добавить растр в RustGIS
+GEOS-FP data unavailable.	Данные GEOS-FP недоступны.

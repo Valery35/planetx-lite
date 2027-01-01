@@ -125,6 +125,7 @@ pub mod viewexport;
 pub mod volumecalc;
 pub mod watermask;
 pub mod wayback;
+pub mod geosfp;
 pub mod weather;
 pub mod wiki;
 
