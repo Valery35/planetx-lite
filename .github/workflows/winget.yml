@@ -1,0 +1,113 @@
+# PlanetX Lite - глобус PlanetX без QGIS.
+# Copyright (C) 2027 ООО «Информ++». Лицензия Apache 2.0.
+# SPDX-License-Identifier: Apache-2.0
+
+name: WinGet
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Опубликованная версия, например v0.37.0"
+        required: true
+        type: string
+      check_only:
+        description: "Только проверка без отправки заявки"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget-${{ inputs.tag || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  winget:
+    if: >-
+      github.repository == 'Valery35/planetx-lite' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        startsWith(github.event.workflow_run.head_branch, 'v')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Проверить выпуск и установщик
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Пропуск метки вне формата vX.Y.Z"
+            [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]
+            exit
+          fi
+          json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")
+          if ! jq -e '(.draft or .prerelease) | not' <<< "$json" >/dev/null; then
+            echo "Пропуск предварительного выпуска"
+            exit 0
+          fi
+          file="PlanetX-Lite-${TAG#v}-windows-x86_64-setup.exe"
+          hash=$(jq -er --arg file "$file" '[.assets[] | select(.name == $file)] | select(length == 1) | .[0].digest' <<< "$json")
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$file" -p SHA256SUMS
+          actual=$(sha256sum "$file" | cut -d' ' -f1)
+          [[ "sha256:$actual" == "$hash" ]]
+          grep -Fx "$actual  $file" SHA256SUMS
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Проверить каталог и открытые заявки
+        id: catalog
+        if: steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          repo=microsoft/winget-pkgs
+          versions=$(gh api "repos/$repo/contents/manifests/i/InformPP/PlanetXLite" --jq '.[].name')
+          newest=$(sort -V <<< "$versions" | tail -1)
+          if [[ "$(printf '%s\n' "$newest" "$version" | sort -V | tail -1)" == "$newest" ]]; then
+            echo "В каталоге уже есть $newest" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          prs=$(gh api -X GET search/issues -f q="repo:$repo is:pr is:open in:title InformPP.PlanetXLite $version")
+          jq -e '.incomplete_results == false' <<< "$prs" >/dev/null
+          if jq -e '.total_count > 0' <<< "$prs" >/dev/null; then
+            jq -r '.items[].html_url' <<< "$prs" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "submit=true" >> "$GITHUB_OUTPUT"
+
+      - name: Проверить доступ для подачи заявки
+        if: steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          REQUIRED: ${{ steps.catalog.outputs.submit == 'true' && !inputs.check_only }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Добавь WINGET_TOKEN в секреты Actions и повтори запуск WinGet"
+            if [ "$REQUIRED" = true ]; then exit 1; fi
+            exit 0
+          fi
+          gh api repos/Valery35/winget-pkgs --jq '.permissions.push' | grep -qx true
+
+      - name: Отправить обновление в Microsoft
+        if: steps.catalog.outputs.submit == 'true' && !inputs.check_only
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: InformPP.PlanetXLite
+          release-tag: ${{ steps.release.outputs.tag }}
+          installers-regex: '^PlanetX-Lite-\d+\.\d+\.\d+-windows-x86_64-setup\.exe$'
+          fork-user: Valery35
+          token: ${{ secrets.WINGET_TOKEN }}
