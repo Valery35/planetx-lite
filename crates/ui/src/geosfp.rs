@@ -160,6 +160,10 @@ impl crate::registry::Entry for Entry {
     fn name(&self) -> &'static str {
         self.1
     }
+    // NCCS does not include Access-Control-Allow-Origin on DAP2 responses.
+    fn desktop_only(&self) -> bool {
+        true
+    }
     fn category(&self) -> crate::layers::Category {
         crate::layers::Category::Geos
     }
@@ -397,7 +401,7 @@ impl Layer for Player {
         }
     }
     fn busy(&self) -> bool {
-        !self.fail && (self.ask.is_some() || self.shown.is_none())
+        !self.fail && (self.ask.is_some() || self.shown.is_none() || self.retries > 0)
     }
     fn painter(&self) -> Option<crate::vector::Painter> {
         let grid = self.shown.clone()?;
@@ -521,5 +525,37 @@ impl Layer for Player {
                 }
             });
         if save { self.export() } else { None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn forecast_controls_in_both_hosts() {
+        let mut player = Player::new(&ENTRIES[0], true);
+        assert!(player.receive(Fetch::Index, b"tavg3_2d_aer_Nx.20270101_00.das"));
+        assert!(player.receive(
+            Fetch::Dates,
+            br#"time {
+ String grads_min "22:30z31dec2026";
+ String grads_step "180mn";
+ String grads_size "41";
+}
+duexttau {
+ Float32 missing_value 1e15;
+}"#
+        ));
+        assert_eq!((player.first, player.pos, player.last), (0, 0, 39));
+        assert_eq!(player.frames.last().map(|f| f.index), Some(40));
+        let ctx = egui::Context::default();
+        for linked in [false, true] {
+            let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+                assert!(player.atmosphere(ctx, Lang::EN, linked).is_none());
+            });
+            output.textures_delta.clear();
+        }
+        player.retries = 1;
+        assert!(player.busy());
     }
 }

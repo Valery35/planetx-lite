@@ -1081,6 +1081,9 @@ impl Catalog {
             // тысячи слоёв.
             picks.push(Pick { title, tip, categories: members.iter().copied().filter(|c| *c != Category::Gibs).collect(), head: true, indent: false });
             for c in members {
+                if cfg!(target_arch = "wasm32") && *c == Category::Geos {
+                    continue;
+                }
                 let (t, h) = named(*c);
                 picks.push(Pick { title: t, tip: h, categories: vec![*c], head: false, indent: true });
             }
