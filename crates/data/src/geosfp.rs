@@ -144,8 +144,10 @@ pub fn frames(text: &str, key: &str, issue: Option<&str>) -> Option<Vec<Frame>> 
 fn vector<'a>(data: &mut &'a [u8], count: usize, width: usize) -> Option<&'a [u8]> {
     let (head, rest) = data.split_at_checked(8)?;
     if !head
-        .chunks_exact(4)
-        .all(|n| n == (count as u32).to_be_bytes())
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|n| *n == (count as u32).to_be_bytes())
     {
         return None;
     }
@@ -168,8 +170,13 @@ pub fn decode(bytes: &[u8], key: &str, frame: Frame) -> Option<Grid> {
         return None;
     }
     for (len, first, step) in [(ROWS, -90., 0.25), (COLS, -180., 0.3125)] {
-        for (i, v) in vector(&mut data, len, 8)?.chunks_exact(8).enumerate() {
-            if f64::from_be_bytes(v.try_into().ok()?) != first + i as f64 * step {
+        for (i, v) in vector(&mut data, len, 8)?
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .enumerate()
+        {
+            if f64::from_be_bytes(*v) != first + i as f64 * step {
                 return None;
             }
         }
@@ -178,9 +185,9 @@ pub fn decode(bytes: &[u8], key: &str, frame: Frame) -> Option<Grid> {
         return None;
     }
     let mut values = Vec::with_capacity(COLS * ROWS);
-    for row in raw.chunks_exact(COLS * 4).rev() {
-        for v in row.chunks_exact(4) {
-            let x = f32::from_be_bytes(v.try_into().ok()?);
+    for row in raw.as_chunks::<{ COLS * 4 }>().0.iter().rev() {
+        for v in row.as_chunks::<4>().0 {
+            let x = f32::from_be_bytes(*v);
             values.push(if !(0.0..1e14).contains(&x) {
                 f32::NAN
             } else if key == "prectot" {
